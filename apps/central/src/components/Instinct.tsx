@@ -152,10 +152,12 @@ function Funil({ t }) {
   );
 }
 
-function Lead({ l, hoje, aoAbrir }) {
+function Lead({ l, hoje, aoAbrir, aoArrastar }) {
   const parado = diasEntre(l.atualizado ?? l.primeira ?? hoje, hoje);
   return (
-    <button type="button" className="ix-card" onClick={() => aoAbrir(l)}>
+    <button type="button" className="ix-card" draggable onClick={() => aoAbrir(l)}
+      onDragStart={(e) => { e.dataTransfer.setData("text/plain", l.chave); e.dataTransfer.effectAllowed = "move"; aoArrastar(l.chave); }}
+      onDragEnd={() => aoArrastar(null)}>
       <b>{l.nome}</b>
       <span>{TIPO[l.tipo] ?? l.tipo}{l.cidade ? ` · ${l.cidade}` : ""}</span>
       <em>{parado === 0 ? "hoje" : `há ${parado} dia${parado === 1 ? "" : "s"}`}</em>
@@ -163,7 +165,7 @@ function Lead({ l, hoje, aoAbrir }) {
   );
 }
 
-function Ficha({ l, hoje, aoFechar }) {
+function Ficha({ l, hoje, aoFechar, aoMover }) {
   React.useEffect(() => {
     const f = (e) => e.key === "Escape" && aoFechar();
     window.addEventListener("keydown", f);
@@ -185,6 +187,11 @@ function Ficha({ l, hoje, aoFechar }) {
           <button type="button" className="btn" onClick={aoFechar} aria-label="Fechar">Fechar</button>
         </header>
         <span className="ix-badge" style={{ "--c": est.cor }}>{est.rotulo}</span>
+        <label className="ix-mover">Mover para
+          <select value={l.status} onChange={(e) => aoMover(l, e.target.value)} aria-label="Mover lead de estágio">
+            {ESTAGIOS.map((e) => <option key={e.k} value={e.k}>{e.rotulo}</option>)}
+          </select>
+        </label>
         <ol className="ix-passos" aria-label="Caminho do lead">
           {ESTAGIOS.slice(0, 5).map((e, i) => (
             <li key={e.k} className={pos !== undefined && i <= pos ? "feito" : ""} style={{ "--c": e.cor }}><i />{e.rotulo}</li>
@@ -232,6 +239,33 @@ export function InstinctPainel() {
     try { const r = await fn(); avisos.push({ kind: "ok", title: r?.message ?? ok }); carregar(); }
     catch (e) { avisos.push({ kind: "erro", title: e instanceof Error ? e.message : "Não deu certo." }); carregar(); }
     finally { setBusy(false); }
+  };
+
+  const [arrastando, setArrastando] = React.useState(null);
+  const [sobre, setSobre] = React.useState(null);
+  /** Move o lead na hora (a tela responde já) e grava na planilha; se falhar, volta ao estágio anterior. */
+  const mover = async (l, para) => {
+    if (!l || l.status === para) return;
+    const antes = l.status;
+    const ajusta = (st) => setP((x) => (x ? { ...x, leads: x.leads.map((y) => (y.chave === l.chave ? { ...y, status: st } : y)) } : x));
+    ajusta(para);
+    setAberto((a) => (a && a.chave === l.chave ? { ...a, status: para } : a));
+    try {
+      const r = await api.instinctMover(l.chave, para);
+      avisos.push({ kind: "ok", title: r?.message ?? "Lead movido." });
+    } catch (e) {
+      ajusta(antes);
+      setAberto((a) => (a && a.chave === l.chave ? { ...a, status: antes } : a));
+      avisos.push({ kind: "erro", title: e instanceof Error ? e.message : "Não consegui mover o lead." });
+    }
+    carregar();
+  };
+  const soltar = (e, estagio) => {
+    e.preventDefault();
+    const chave = e.dataTransfer.getData("text/plain") || arrastando;
+    setSobre(null); setArrastando(null);
+    const l = p?.leads.find((x) => x.chave === chave);
+    if (l) mover(l, estagio);
   };
 
   const hoje = p?.hoje ?? iso(Date.now());
@@ -365,14 +399,17 @@ export function InstinctPainel() {
         <p className="muted">
           {leads.length} lead(s) no total.
           {semResposta ? ` ${semResposta} abordado(s) há 5 dias ou mais sem resposta.` : ""}
-          {paradosReu ? ` ${paradosReu} em reunião há 7 dias ou mais sem avançar.` : ""} Clique num lead para ver a ficha.
+          {paradosReu ? ` ${paradosReu} em reunião há 7 dias ou mais sem avançar.` : ""} Arraste um lead para outra coluna para mudar o estágio (a planilha é atualizada junto) ou clique nele para ver a ficha.
         </p>
         <div className="ix-quadro">
           {ESTAGIOS.map((e) => (
-            <div key={e.k} className="ix-coluna" style={{ "--c": e.cor }}>
+            <div key={e.k} className={`ix-coluna${sobre === e.k ? " alvo" : ""}`} style={{ "--c": e.cor }}
+              onDragOver={(ev) => { if (arrastando) { ev.preventDefault(); ev.dataTransfer.dropEffect = "move"; setSobre(e.k); } }}
+              onDragLeave={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget)) setSobre((a) => (a === e.k ? null : a)); }}
+              onDrop={(ev) => soltar(ev, e.k)}>
               <header><i />{e.rotulo}<b>{porEstagio[e.k].length}</b></header>
               <div className="ix-coluna-lista">
-                {porEstagio[e.k].slice(0, 12).map((l) => <Lead key={l.chave} l={l} hoje={hoje} aoAbrir={setAberto} />)}
+                {porEstagio[e.k].slice(0, 12).map((l) => <Lead key={l.chave} l={l} hoje={hoje} aoAbrir={setAberto} aoArrastar={setArrastando} />)}
                 {porEstagio[e.k].length > 12 ? <button type="button" className="ix-mais" onClick={() => { setFStatus(e.k); }}>ver os {porEstagio[e.k].length} na lista abaixo</button> : null}
                 {!porEstagio[e.k].length ? <span className="ix-vazio">Ninguém aqui</span> : null}
               </div>
@@ -410,7 +447,7 @@ export function InstinctPainel() {
         ) : <p className="muted">{leads.length ? "Nenhum lead com esse filtro." : "Nenhum lead na planilha ainda."}</p>}
       </article>
 
-      {aberto ? <Ficha l={aberto} hoje={hoje} aoFechar={() => setAberto(null)} /> : null}
+      {aberto ? <Ficha l={aberto} hoje={hoje} aoFechar={() => setAberto(null)} aoMover={mover} /> : null}
     </section>
   );
 }

@@ -4014,6 +4014,7 @@ function statusDe(v) {
   if (/sem interesse|recus|n[aã]o quer|descart|sair|bloque/.test(s2)) return "sem interesse";
   return /abord|enviad|cont[ae]t/.test(s2) ? "abordado" : "abordado";
 }
+var chaveDe = (whats, tipo, nome) => whats.length >= 10 ? whats : `${tipo}:${nome.toLowerCase()}`;
 function interpretar(dia5, leads) {
   let ignoradas = 0;
   const dias2 = [];
@@ -4035,7 +4036,7 @@ function interpretar(dia5, leads) {
       continue;
     }
     const whats = String(r[3] ?? "").replace(/\D/g, "").replace(/^55(\d{10,11})$/, "$1");
-    const chave4 = whats.length >= 10 ? whats : `${t}:${nome.toLowerCase()}`;
+    const chave4 = chaveDe(whats, t, nome);
     vistos.set(chave4, { chave: chave4, nome: nome.slice(0, 120), tipo: t, cidade: String(r[2] ?? "").trim().slice(0, 60), whatsapp: whats, primeira: dataIso(r[4]), status: st, atualizado: dataIso(r[6]) });
   }
   return { dias: dias2, leads: [...vistos.values()], ignoradas };
@@ -4148,6 +4149,34 @@ function painel(brain2, env) {
     funil,
     leads
   };
+}
+var ROTULO_PLANILHA = { abordado: "abordado", respondeu: "respondeu", reuniao: "reuni\xE3o", "conta gratuita": "conta gratuita", assinante: "assinante", "sem interesse": "sem interesse" };
+var ESTAGIOS_VALIDOS = Object.keys(ROTULO_PLANILHA);
+async function mover(brain2, env, chave4, para, f = fetch) {
+  if (!ESTAGIOS_VALIDOS.includes(para)) throw new BrainError("invalid", "Est\xE1gio desconhecido.");
+  const lead = row(brain2.db, "select chave, nome, tipo, cidade, whatsapp, primeira, status, atualizado from instinct_leads where chave = ?", chave4);
+  if (!lead) throw new BrainError("invalid", "N\xE3o achei esse lead. Recarregue a p\xE1gina.");
+  const hoje = brtDay(brain2.clock());
+  if (lead.status === para) return { message: "O lead j\xE1 est\xE1 nesse est\xE1gio.", status: para, atualizado: lead.atualizado ?? hoje };
+  const id = planilhaId(brain2);
+  const base = `https://sheets.googleapis.com/v4/spreadsheets/${id}/values`;
+  const j2 = await chamar(env, f, ESCOPO_ESCREVER, `${base}/${encodeURIComponent("Leads!A2:G")}?valueRenderOption=FORMATTED_VALUE`);
+  const linhas = j2.values ?? [];
+  const i = linhas.findIndex((r) => {
+    const nome = String(r[0] ?? "").trim(), t = tipoDe(r[1]);
+    if (!nome || !t) return false;
+    const whats = String(r[3] ?? "").replace(/\D/g, "").replace(/^55(\d{10,11})$/, "$1");
+    return chaveDe(whats, t, nome) === chave4;
+  });
+  if (i < 0) throw new BrainError("invalid", "N\xE3o achei esse lead na planilha (ele pode ter sido removido ou renomeado l\xE1). Leia a planilha de novo e tente outra vez.");
+  const n7 = i + 2;
+  const dmy = `${hoje.slice(8, 10)}/${hoje.slice(5, 7)}/${hoje.slice(0, 4)}`;
+  await chamar(env, f, ESCOPO_ESCREVER, `${base}/${encodeURIComponent(`Leads!F${n7}:G${n7}`)}?valueInputOption=RAW`, { method: "PUT", body: JSON.stringify({ values: [[ROTULO_PLANILHA[para], dmy]] }) });
+  run(brain2.db, "update instinct_leads set status = ?, atualizado = ? where chave = ?", para, hoje, chave4);
+  run(brain2.db, "insert into instinct_eventos (chave, de, para, dia) values (?, ?, ?, ?)", chave4, lead.status, para, hoje);
+  brain2.audit("voce", "instinct_lead_movido", `${lead.nome}: ${lead.status} \u2192 ${para}`);
+  brain2.emit("change");
+  return { message: `${lead.nome} foi para "${ROTULO_PLANILHA[para]}" e a planilha j\xE1 foi atualizada.`, status: para, atualizado: hoje };
 }
 
 // packages/core/src/data.ts
@@ -7361,7 +7390,7 @@ var SISTEMA = `Voc\xEA \xE9 Felipe Dalpra, fundador da Synapsa, plataforma para 
 Regras: m\xE1ximo 1200 caracteres; 3 a 5 hashtags no final; frases curtas; nada de "voc\xEA sabia?"; sem emoji em excesso (no m\xE1ximo 2).
 Proibido: prometer resultado cl\xEDnico, cura ou garantia; desconto, promo\xE7\xE3o ou urg\xEAncia artificial; dado ou caso cl\xEDnico de paciente; estat\xEDstica ou n\xFAmero inventado (s\xF3 use n\xFAmero se for citar quem publicou e o ano); citar concorrente; dizer que a Synapsa garante conformidade com a NR 1.
 Responda s\xF3 com o texto do post, sem t\xEDtulo nem explica\xE7\xE3o.`;
-var row22 = (l) => ({ id: l.id, status: l.status, categoria: l.categoria, texto: l.texto, criadoEm: l.criado_em, publicadoEm: l.publicado_em, permalink: l.permalink, erro: l.erro, manual: l.manual === 1 });
+var row2 = (l) => ({ id: l.id, status: l.status, categoria: l.categoria, texto: l.texto, criadoEm: l.criado_em, publicadoEm: l.publicado_em, permalink: l.permalink, erro: l.erro, manual: l.manual === 1 });
 function proximoTema(brain2) {
   const ult = new Map(rows(brain2.db, "select categoria, max(criado_em) as u from li_posts group by categoria").map((r) => [r.categoria, r.u]));
   return [...TEMAS2].sort((a, b) => (ult.get(a.categoria) ?? 0) - (ult.get(b.categoria) ?? 0))[0];
@@ -7422,7 +7451,7 @@ function liPainel(brain2, env) {
   const ls = rows(brain2.db, "select * from li_posts order by case status when 'pendente' then 0 when 'falhou' then 1 when 'aprovado' then 2 else 3 end, criado_em desc limit 40");
   const au = lerAutor(brain2);
   const doToken = !!lerToken(brain2);
-  return { configurado: liConfigurado(brain2, env), alvo: doToken ? au.alvo : "organizacao", destino: doToken && au.alvo === "pessoa" ? `perfil de ${au.nome ?? "voc\xEA"}` : `p\xE1gina da empresa (${env.LINKEDIN_ORG_ID ?? ORG_PADRAO})`, appPronto: !!(env.LINKEDIN_CLIENT_ID && env.LINKEDIN_CLIENT_SECRET), expiraEm: lerToken(brain2)?.expira_em ?? null, organizacao: env.LINKEDIN_ORG_ID ?? ORG_PADRAO, llm: !!llmConfig(env, "agent"), diasDePostar: "segunda, quarta e sexta", posts: ls.map(row22) };
+  return { configurado: liConfigurado(brain2, env), alvo: doToken ? au.alvo : "organizacao", destino: doToken && au.alvo === "pessoa" ? `perfil de ${au.nome ?? "voc\xEA"}` : `p\xE1gina da empresa (${env.LINKEDIN_ORG_ID ?? ORG_PADRAO})`, appPronto: !!(env.LINKEDIN_CLIENT_ID && env.LINKEDIN_CLIENT_SECRET), expiraEm: lerToken(brain2)?.expira_em ?? null, organizacao: env.LINKEDIN_ORG_ID ?? ORG_PADRAO, llm: !!llmConfig(env, "agent"), diasDePostar: "segunda, quarta e sexta", posts: ls.map(row2) };
 }
 async function liGerar(brain2, env, f = fetch, opts = {}) {
   if (brain2.killed()) return null;
@@ -10030,6 +10059,7 @@ function createHandler(svc) {
         if (rota === "auto") return out(200, autoSet(brain2, { ativo: body.ativo === void 0 ? void 0 : body.ativo === true, notaMin: body.notaMin === void 0 ? void 0 : Number(body.notaMin), limiteDia: body.limiteDia === void 0 ? void 0 : Number(body.limiteDia) }));
         if (rota === "rotina") return out(200, rotinaSet(brain2, { ativo: body.ativo === void 0 ? void 0 : body.ativo === true, maximo: body.maximo === void 0 ? void 0 : Number(body.maximo) }));
         if (rota === "instinct/sincronizar") return out(200, { message: await sincronizar(brain2, svc.env, f) });
+        if (rota === "instinct/mover") return out(200, await mover(brain2, svc.env, String(body.chave ?? ""), String(body.status ?? ""), f));
         if (rota === "instinct/preparar") return out(200, { message: await preparar(brain2, svc.env, f) });
         if (rota === "instinct/config") return out(200, configurar(brain2, String(body.planilha ?? "")));
         if (rota === "rotina/rodar") return out(200, { message: await rodarRotina(brain2, svc.env, f, { forcar: true }) });

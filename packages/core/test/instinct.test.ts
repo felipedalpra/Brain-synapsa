@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Brain } from "../src/brain";
 import { openDb } from "../src/node-db";
 import { seedKnownFacts } from "../src/seed";
-import { dataIso, extrairId, interpretar, painel, sincronizar, statusDe, tipoDe } from "../src/instinct";
+import { dataIso, extrairId, interpretar, mover, painel, sincronizar, statusDe, tipoDe } from "../src/instinct";
 
 const T0 = Date.parse("2026-11-20T15:00:00Z");
 const mk = () => { const b = new Brain(openDb(":memory:"), () => T0); seedKnownFacts(b); return b; };
@@ -81,5 +81,29 @@ describe("instinct (placar da prospecção)", () => {
     await sincronizar(b, env, f);
     const l = painel(b, env).leads[0]!;
     expect(l.eventos.map((e) => `${e.para}@${e.dia}`)).toEqual(["abordado@2026-11-10", "reuniao@2026-11-15"]);
+  });
+  it("move o lead à mão: grava Status e data na linha certa da planilha e atualiza o Brain", async () => {
+    const b = mk();
+    const { generateKeyPairSync } = await import("node:crypto");
+    const pem = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+    const env = { GSC_SERVICE_ACCOUNT: JSON.stringify({ client_email: "brain@x.iam.gserviceaccount.com", private_key: pem }) };
+    const linhas = [["Clínica A", "Clínica", "SP", "11988887777", "10/11/2026", "abordado", "10/11/2026"], ["Bia", "Influenciadora", "RJ", "21999990000", "10/11/2026", "abordado", "10/11/2026"]];
+    const escritas: { url: string; body: any }[] = [];
+    const f = (async (url: string, init?: RequestInit) => {
+      const u = String(url);
+      if (u.includes("oauth2")) return new Response(JSON.stringify({ access_token: "t", expires_in: 3600 }));
+      if (init?.method === "PUT") { escritas.push({ url: u, body: JSON.parse(String(init.body)) }); return new Response("{}"); }
+      if (u.includes("batchGet")) return new Response(JSON.stringify({ valueRanges: [{ values: [] }, { values: linhas }] }));
+      return new Response(JSON.stringify({ values: linhas }));
+    }) as unknown as typeof fetch;
+    await sincronizar(b, env, f);
+    const r = await mover(b, env, "21999990000", "reuniao", f);
+    expect(r.message).toMatch(/Bia/);
+    expect(escritas).toHaveLength(1);
+    expect(decodeURIComponent(escritas[0]!.url)).toMatch(/Leads!F3:G3/);
+    expect(escritas[0]!.body.values[0]).toEqual(["reunião", "20/11/2026"]);
+    expect(painel(b, env).funil).toMatchObject({ abordado: 1, reuniao: 1 });
+    await expect(mover(b, env, "21999990000", "nada", f)).rejects.toThrow(/Estágio/);
+    await expect(mover(b, env, "000", "assinante", f)).rejects.toThrow(/lead/);
   });
 });

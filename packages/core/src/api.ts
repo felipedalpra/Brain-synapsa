@@ -16,7 +16,7 @@ import { marcarWhatsapp } from "./prospeccao-whatsapp";
 import { gscPainelCompleto, sincronizarGsc } from "./gsc";
 import { estadoFrescor } from "./frescor";
 import { receberReels, reelsContexto } from "./reels";
-import { configurar as instinctConfigurar, painel as instinctPainel, preparar as instinctPreparar, sincronizar as instinctSincronizar } from "./instinct";
+import { configurar as instinctConfigurar, painel as instinctPainel, mover as instinctMover, preparar as instinctPreparar, sincronizar as instinctSincronizar } from "./instinct";
 import { descobrirPropriedades, gaPainel, propriedadesGa, sincronizarGa } from "./ga";
 import { criarLink, planAcao, planPainel } from "./planejamento";
 import { usuarioAtual, makeSession, sessionCookie } from "./auth";
@@ -362,6 +362,7 @@ export function createHandler(svc: Services): (req: Request) => Promise<Response
         if (rota === "auto") return out(200, autoSet(brain, { ativo: body.ativo === undefined ? undefined : body.ativo === true, notaMin: body.notaMin === undefined ? undefined : Number(body.notaMin), limiteDia: body.limiteDia === undefined ? undefined : Number(body.limiteDia) }));
         if (rota === "rotina") return out(200, rotinaSet(brain, { ativo: body.ativo === undefined ? undefined : body.ativo === true, maximo: body.maximo === undefined ? undefined : Number(body.maximo) }));
         if (rota === "instinct/sincronizar") return out(200, { message: await instinctSincronizar(brain, svc.env, f as typeof fetch) });
+        if (rota === "instinct/mover") return out(200, await instinctMover(brain, svc.env, String(body.chave ?? ""), String(body.status ?? ""), f as typeof fetch));
         if (rota === "instinct/preparar") return out(200, { message: await instinctPreparar(brain, svc.env, f as typeof fetch) });
         if (rota === "instinct/config") return out(200, instinctConfigurar(brain, String(body.planilha ?? "")));
         if (rota === "rotina/rodar") return out(200, { message: await rodarRotina(brain, svc.env, f as typeof fetch, { forcar: true }) });

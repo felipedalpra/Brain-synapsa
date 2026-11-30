@@ -118,6 +118,7 @@ export const api = {
   prospeccaoRotina: (e) => post("/api/prospeccao/rotina", e),
   instinct: () => chamar("/api/instinct"),
   instinctSincronizar: () => post("/api/prospeccao/instinct/sincronizar", {}, 12e4),
+  instinctMover: (chave, status) => post("/api/prospeccao/instinct/mover", { chave, status }, 6e4),
   instinctPreparar: () => post("/api/prospeccao/instinct/preparar", {}),
   instinctConfig: (planilha) => post("/api/prospeccao/instinct/config", { planilha }),
   autonomos: () => chamar("/api/autonomos"),

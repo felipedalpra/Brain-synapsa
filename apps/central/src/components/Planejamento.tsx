@@ -57,6 +57,26 @@ function Roteiro({ item, agir }) {
   );
 }
 
+function LinhaPost({ p, agir, resp }) {
+  const [roteiro, setRoteiro] = React.useState(false);
+  return (
+    <li className="pl-item">
+      <div className="pl-linha">
+        <Marca item={p} agir={agir} />
+        <div className="pl-corpo"><Titulo item={p} agir={agir} /><div className="pl-meta">{p.status === "andamento" ? <span className="pl-chip amb">em andamento</span> : null}{p.concluidoPor ? <span className="pl-chip">concluída por {p.concluidoPor} (link)</span> : null}{p.veioDe ? <span className="pl-chip">veio da semana anterior</span> : null}</div></div>
+        <select className="pl-sel" value={p.formato} onChange={(e) => agir({ acao: "editar", id: p.id, formato: e.target.value })} aria-label="Formato">
+          <option value="">formato</option>{FORMATOS.map((f) => <option key={f} value={f}>{f}</option>)}
+        </select>
+        <Resp valor={p.responsavel} lista={resp} onChange={(r) => agir({ acao: "editar", id: p.id, responsavel: r })} />
+        <button type="button" className="pl-mini" aria-expanded={roteiro} onClick={() => setRoteiro(!roteiro)}>{roteiro ? "Fechar roteiro" : p.notas ? "Roteiro" : "Escrever roteiro"}</button>
+        {p.status !== "concluida" ? <button type="button" className="pl-mini" onClick={() => agir({ acao: "status", id: p.id, status: p.status === "andamento" ? "pendente" : "andamento" })}>{p.status === "andamento" ? "Voltar a pendente" : "Em andamento"}</button> : null}
+        <button type="button" className="pl-mini" aria-label={`Excluir: ${p.titulo}`} onClick={() => agir({ acao: "remover", id: p.id })}>Excluir</button>
+      </div>
+      {roteiro ? <Roteiro item={p} agir={agir} /> : null}
+    </li>
+  );
+}
+
 function Linha({ item, agir, resp, sub = false }) {
   const [aberto, setAberto] = React.useState(false);
   const [roteiro, setRoteiro] = React.useState(false);
@@ -273,18 +293,7 @@ export function Planejamento() {
                 <div key={nome} className={`pl-dia${doDia.length ? "" : " vazio"}`}>
                   <div className="pl-dia-n"><strong>{nome}</strong><span className="muted">{dm(somaDias(d.semana, i))}</span></div>
                   {doDia.length ? <ul className="pl-lista">{doDia.map((p) => (
-                    <li key={p.id} className="pl-item">
-                      <div className="pl-linha">
-                        <Marca item={p} agir={agir} />
-                        <div className="pl-corpo"><Titulo item={p} agir={agir} /><div className="pl-meta">{p.status === "andamento" ? <span className="pl-chip amb">em andamento</span> : null}{p.concluidoPor ? <span className="pl-chip">concluída por {p.concluidoPor} (link)</span> : null}{p.veioDe ? <span className="pl-chip">veio da semana anterior</span> : null}</div></div>
-                        <select className="pl-sel" value={p.formato} onChange={(e) => agir({ acao: "editar", id: p.id, formato: e.target.value })} aria-label="Formato">
-                          <option value="">formato</option>{FORMATOS.map((f) => <option key={f} value={f}>{f}</option>)}
-                        </select>
-                        <Resp valor={p.responsavel} lista={d.responsaveis} onChange={(r) => agir({ acao: "editar", id: p.id, responsavel: r })} />
-                        {p.status !== "concluida" ? <button type="button" className="pl-mini" onClick={() => agir({ acao: "status", id: p.id, status: p.status === "andamento" ? "pendente" : "andamento" })}>{p.status === "andamento" ? "Voltar a pendente" : "Em andamento"}</button> : null}
-                        <button type="button" className="pl-mini" aria-label={`Excluir: ${p.titulo}`} onClick={() => agir({ acao: "remover", id: p.id })}>Excluir</button>
-                      </div>
-                    </li>
+                    <LinhaPost key={p.id} p={p} agir={agir} resp={d.responsaveis} />
                   ))}</ul> : <span className="muted pl-sem">sem post</span>}
                 </div>
               );

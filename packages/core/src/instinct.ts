@@ -43,6 +43,9 @@ export function statusDe(v: unknown): string | null {
 export interface LinhaDia { dia: string; tipo: "clinica" | "influenciadora"; abordados: number; responderam: number; reunioes: number; contas: number; assinantes: number }
 export interface LeadInstinct { chave: string; nome: string; tipo: string; cidade: string; whatsapp: string; primeira: string | null; status: string; atualizado: string | null }
 
+/** Chave estável do lead: o WhatsApp (sem DDI) ou, na falta dele, tipo + nome. */
+const chaveDe = (whats: string, tipo: string, nome: string): string => (whats.length >= 10 ? whats : `${tipo}:${nome.toLowerCase()}`);
+
 /** Lê as linhas cruas das duas abas e devolve o que dá para aproveitar (ignora linha vazia ou sem data/tipo). */
 export function interpretar(dia: unknown[][], leads: unknown[][]): { dias: LinhaDia[]; leads: LeadInstinct[]; ignoradas: number } {
   let ignoradas = 0;
@@ -59,7 +62,7 @@ export function interpretar(dia: unknown[][], leads: unknown[][]): { dias: Linha
     const nome = String(r[0] ?? "").trim(), t = tipoDe(r[1]), st = statusDe(r[5]);
     if (!nome || !t || !st) { ignoradas++; continue; }
     const whats = String(r[3] ?? "").replace(/\D/g, "").replace(/^55(\d{10,11})$/, "$1");
-    const chave = whats.length >= 10 ? whats : `${t}:${nome.toLowerCase()}`;
+    const chave = chaveDe(whats, t, nome);
     vistos.set(chave, { chave, nome: nome.slice(0, 120), tipo: t, cidade: String(r[2] ?? "").trim().slice(0, 60), whatsapp: whats, primeira: dataIso(r[4]), status: st, atualizado: dataIso(r[6]) });
   }
   return { dias, leads: [...vistos.values()], ignoradas };
@@ -172,4 +175,39 @@ export function painel(brain: Brain, env: Env) {
     dias: todas.slice(0, 800),
     funil, leads,
   };
+}
+
+/** Estágio como o Brain guarda → texto que vai para a coluna Status da planilha (o Instinct lê os dois do mesmo jeito). */
+const ROTULO_PLANILHA: Record<string, string> = { abordado: "abordado", respondeu: "respondeu", reuniao: "reunião", "conta gratuita": "conta gratuita", assinante: "assinante", "sem interesse": "sem interesse" };
+export const ESTAGIOS_VALIDOS = Object.keys(ROTULO_PLANILHA);
+
+/**
+ * Move um lead de estágio à mão: grava Status e "Atualizado em" na linha dele na aba Leads (a planilha é a fonte)
+ * e já reflete no Brain, sem esperar a próxima leitura.
+ */
+export async function mover(brain: Brain, env: Env, chave: string, para: string, f: typeof fetch = fetch): Promise<{ message: string; status: string; atualizado: string }> {
+  if (!ESTAGIOS_VALIDOS.includes(para)) throw new BrainError("invalid", "Estágio desconhecido.");
+  const lead = row<LeadInstinct>(brain.db, "select chave, nome, tipo, cidade, whatsapp, primeira, status, atualizado from instinct_leads where chave = ?", chave);
+  if (!lead) throw new BrainError("invalid", "Não achei esse lead. Recarregue a página.");
+  const hoje = brtDay(brain.clock());
+  if (lead.status === para) return { message: "O lead já está nesse estágio.", status: para, atualizado: lead.atualizado ?? hoje };
+  const id = planilhaId(brain);
+  const base = `https://sheets.googleapis.com/v4/spreadsheets/${id}/values`;
+  const j = await chamar(env, f, ESCOPO_ESCREVER, `${base}/${encodeURIComponent("Leads!A2:G")}?valueRenderOption=FORMATTED_VALUE`);
+  const linhas = (j.values ?? []) as unknown[][];
+  const i = linhas.findIndex((r) => {
+    const nome = String(r[0] ?? "").trim(), t = tipoDe(r[1]);
+    if (!nome || !t) return false;
+    const whats = String(r[3] ?? "").replace(/\D/g, "").replace(/^55(\d{10,11})$/, "$1");
+    return chaveDe(whats, t, nome) === chave;
+  });
+  if (i < 0) throw new BrainError("invalid", "Não achei esse lead na planilha (ele pode ter sido removido ou renomeado lá). Leia a planilha de novo e tente outra vez.");
+  const n = i + 2;
+  const dmy = `${hoje.slice(8, 10)}/${hoje.slice(5, 7)}/${hoje.slice(0, 4)}`;
+  await chamar(env, f, ESCOPO_ESCREVER, `${base}/${encodeURIComponent(`Leads!F${n}:G${n}`)}?valueInputOption=RAW`, { method: "PUT", body: JSON.stringify({ values: [[ROTULO_PLANILHA[para], dmy]] }) });
+  run(brain.db, "update instinct_leads set status = ?, atualizado = ? where chave = ?", para, hoje, chave);
+  run(brain.db, "insert into instinct_eventos (chave, de, para, dia) values (?, ?, ?, ?)", chave, lead.status, para, hoje);
+  brain.audit("voce", "instinct_lead_movido", `${lead.nome}: ${lead.status} → ${para}`);
+  brain.emit("change");
+  return { message: `${lead.nome} foi para "${ROTULO_PLANILHA[para]}" e a planilha já foi atualizada.`, status: para, atualizado: hoje };
 }
