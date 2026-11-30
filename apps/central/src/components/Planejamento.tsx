@@ -42,8 +42,24 @@ function Titulo({ item, agir }) {
   return <button type="button" className={`pl-titulo${item.status === "concluida" ? " feito" : ""}`} onClick={() => setEd(true)} title="Clique para editar">{item.titulo}</button>;
 }
 
+/** Roteiro do reel: aparece quando o post tem roteiro (ou ao clicar em "Roteiro"), editável e com cópia. */
+function Roteiro({ item, agir }) {
+  const [v, setV] = React.useState(item.notas || "");
+  const [ok, setOk] = React.useState(false);
+  React.useEffect(() => { setV(item.notas || ""); }, [item.notas]);
+  const salvar = () => { if (v !== (item.notas || "")) agir({ acao: "editar", id: item.id, notas: v }); };
+  const copiar = async () => { try { await navigator.clipboard.writeText(`${item.titulo}\n\n${v}`); setOk(true); setTimeout(() => setOk(false), 1500); } catch { /* sem permissão: selecione e copie */ } };
+  return (
+    <div className="pl-roteiro">
+      <textarea className="pl-input" rows={Math.min(22, Math.max(6, v.split("\n").length + 1))} value={v} maxLength={4000} placeholder="Roteiro do reel" onChange={(e) => setV(e.target.value)} onBlur={salvar} aria-label={`Roteiro: ${item.titulo}`} style={{ width: "100%", whiteSpace: "pre-wrap", lineHeight: 1.5 }} />
+      <button type="button" className="pl-mini" onClick={copiar}>{ok ? "Copiado" : "Copiar roteiro"}</button>
+    </div>
+  );
+}
+
 function Linha({ item, agir, resp, sub = false }) {
   const [aberto, setAberto] = React.useState(false);
+  const [roteiro, setRoteiro] = React.useState(false);
   const [novo, setNovo] = React.useState("");
   const [conf, setConf] = React.useState(false);
   const feitas = item.subtarefas.filter((s) => s.status === "concluida").length;
@@ -65,10 +81,12 @@ function Linha({ item, agir, resp, sub = false }) {
         {item.status !== "concluida" && !item.subtarefas.length ? (
           <button type="button" className="pl-mini" onClick={() => agir({ acao: "status", id: item.id, status: item.status === "andamento" ? "pendente" : "andamento" })}>{item.status === "andamento" ? "Voltar a pendente" : "Em andamento"}</button>
         ) : null}
+        {!sub && item.tipo === "post" ? <button type="button" className="pl-mini" aria-expanded={roteiro} onClick={() => setRoteiro(!roteiro)}>{roteiro ? "Fechar roteiro" : item.notas ? "Roteiro" : "Escrever roteiro"}</button> : null}
         {!sub ? <button type="button" className="pl-mini" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>{aberto ? "Fechar" : "Subtarefas"}</button> : null}
         {conf ? <button type="button" className="pl-mini perigo" onClick={() => agir({ acao: "remover", id: item.id })} onBlur={() => setConf(false)}>Confirmar</button>
           : <button type="button" className="pl-mini" aria-label={`Excluir: ${item.titulo}`} onClick={() => setConf(true)}>Excluir</button>}
       </div>
+      {roteiro ? <Roteiro item={item} agir={agir} /> : null}
       {!sub && (aberto || item.subtarefas.length) ? (
         <ul className="pl-subs">
           {item.subtarefas.map((s) => <Linha key={s.id} item={s} agir={agir} resp={resp} sub />)}
@@ -211,7 +229,7 @@ export function Planejamento() {
     <div className="page">
       <header className="page-head">
         <h1>Planejamento da semana</h1>
-        <p>Os posts de cada dia e as tarefas, com responsável e status. No domingo, monte a semana seguinte e traga o que ficou aberto.</p>
+        <p>Os reels de cada dia, com roteiro, e as tarefas, com responsável e status. Todo domingo o Brain já deixa os reels da semana seguinte prontos; você só traz o que ficou aberto.</p>
       </header>
       <div className="stack">
         <section className="panel">

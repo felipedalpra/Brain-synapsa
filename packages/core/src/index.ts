@@ -55,3 +55,4 @@ export * from "./leitura";
 export * from "./leads-quentes";
 export * from "./diretorio-relatorio";
 export * from "./frescor";
+export * from "./reels";

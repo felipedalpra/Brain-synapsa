@@ -6224,6 +6224,276 @@ function estadoFrescor(brain2, env) {
   return { fontes, maisAntigo: lidos.length ? Math.min(...lidos) : null, haAtraso: fontes.some((x) => x.atrasada) };
 }
 
+// packages/core/src/compliance.ts
+var EXTERNAL2 = /* @__PURE__ */ new Set(["whatsapp", "email", "linkedin", "instagram"]);
+var NEEDS_CONSENT = /* @__PURE__ */ new Set(["whatsapp", "email"]);
+var TEXT_RULES = [
+  { id: "promessa", test: /\b(cura|curar|cure|garantid[oa]s?|garantimos|garantia de resultado|resultado garantido|sem risco|100 ?%)\b/i, why: "promete resultado a pacientes ou garantia, o que o CFP e a LGPD n\xE3o admitem", scope: "all" },
+  { id: "desconto", test: /\b(desconto|promo[cç][aã]o|cupom|black ?friday|de gra[cç]a por|[0-9]+ ?% off)\b/i, why: "oferece desconto ou promo\xE7\xE3o: nenhum agente faz isso, s\xF3 voc\xEA decide", scope: "draft" },
+  { id: "clinico", test: /\b(cpf|prontu[aá]rio|diagn[oó]stico d[eao]|cid[- ]?\d|laudo)\b/i, why: "cita dado cl\xEDnico de paciente, que nunca entra no Brain", scope: "all" },
+  { id: "pressao", test: /\b(últim[ao]s? (vaga|chance|hora)|só hoje|corra|n[aã]o perca)\b/i, why: "usa press\xE3o de urg\xEAncia artificial", scope: "draft" }
+];
+var complianceReviewer = (p, { db, now }) => {
+  for (const r of TEXT_RULES) {
+    const text = r.scope === "draft" ? p.draft ?? "" : `${p.title}
+${p.draft ?? ""}`;
+    if (r.test.test(text)) return { ok: false, note: r.why };
+  }
+  const publico = p.payload?.envio?.tipo === "instagram";
+  if (EXTERNAL2.has(p.channel) && p.draft && !publico) {
+    if (!p.contactRef) return { ok: false, note: "mensagem externa sem identificar o contato: n\xE3o d\xE1 para checar consentimento nem o intervalo entre contatos" };
+    const pl = p.payload;
+    const legitimo = p.channel === "email" && pl?.base === "legitimo_interesse_b2b" && !!pl.prospeccao;
+    if (legitimo && row(db, "select 1 as x from email_suppression where email = ?", p.contactRef.trim().toLowerCase())) return { ok: false, note: "esse contato pediu para sair ou deu erro de entrega" };
+    if (NEEDS_CONSENT.has(p.channel) && !legitimo) {
+      const c2 = row(db, "select revoked_at from consents where contact_ref = ? and channel = ?", p.contactRef, p.channel);
+      if (!c2 || c2.revoked_at) return { ok: false, note: `sem consentimento v\xE1lido para ${p.channel} desse contato` };
+    }
+    const policy = row(db, "select value from policies where key = 'contact_policy'");
+    const minDays = policy ? JSON.parse(policy.value).min_days_between : 3;
+    const last = row(db, "select max(at) as at from contact_log where contact_ref = ?", p.contactRef);
+    if (last?.at && now - last.at < minDays * 864e5) {
+      const d = Math.ceil((minDays * 864e5 - (now - last.at)) / 864e5);
+      return { ok: false, note: `esse contato recebeu mensagem h\xE1 menos de ${minDays} dias; liberar em ${d} dia(s)` };
+    }
+  }
+  return { ok: true };
+};
+
+// packages/core/src/instagram.ts
+var MAX_SLIDES = 10;
+var MAX_B64 = 13e5;
+var igual = (a, b) => {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+};
+function tokenValido(env, req) {
+  const t = env.IG_INGEST_TOKEN?.trim();
+  const h = req.headers.get("authorization") ?? "";
+  return !!t && t.length >= 24 && igual(h, `Bearer ${t}`);
+}
+function revisarTexto(texto2) {
+  if (/\b(cpf|diagn[oó]stico d[eao] (meu|minha|um|uma) paciente|cid[- ]?\d|laudo d[eao])\b/i.test(texto2)) return "cita dado cl\xEDnico de paciente, que nunca entra no Brain";
+  for (const r of TEXT_RULES) if (r.id !== "clinico" && r.test.test(texto2)) return r.why;
+  return null;
+}
+var MATURIDADES = /* @__PURE__ */ new Set(["existe", "piloto", "plano", "educativo"]);
+function receberPost(brain2, body, origem) {
+  const s2 = (k, max) => String(body[k] ?? "").trim().slice(0, max);
+  const legenda = s2("legenda", 2200), tema = s2("tema", 160), pilar = s2("pilar", 100), textos = s2("textos", 6e3), creditos = s2("creditos", 600), chave4 = s2("chave", 120);
+  const maturidade = s2("maturidade", 20) || "educativo";
+  const slides = Array.isArray(body.slides) ? body.slides.map(String) : [];
+  if (!legenda || !tema) throw new BrainError("invalid", "Faltou tema ou legenda.");
+  if (!MATURIDADES.has(maturidade)) throw new BrainError("invalid", "maturidade deve ser existe, piloto, plano ou educativo.");
+  if (slides.length < 1 || slides.length > MAX_SLIDES) throw new BrainError("invalid", `Mande de 1 a ${MAX_SLIDES} imagens.`);
+  for (const b of slides) {
+    if (b.length > MAX_B64) throw new BrainError("invalid", "Imagem grande demais: exporte em JPEG com at\xE9 ~900 KB.");
+    if (!b.startsWith("/9j/")) throw new BrainError("invalid", "As imagens devem ser JPEG em base64 (o Instagram s\xF3 aceita JPEG).");
+  }
+  const motivo = revisarTexto(`${legenda}
+${textos}`);
+  if (motivo) throw new BrainError("invalid", `A conformidade barrou esse post: ${motivo}. Reescreva e mande de novo.`);
+  if (chave4) {
+    const ja = row(brain2.db, "select id, status, agendado_para from ig_posts where chave = ?", chave4);
+    if (ja) return { id: ja.id, status: ja.status, agendadoPara: ja.agendado_para };
+  }
+  const agora = brain2.clock();
+  const ag = Date.parse(String(body.agendar_para ?? ""));
+  const agendado = Number.isFinite(ag) && ag > agora ? ag : agora;
+  const id = crypto.randomUUID();
+  brain2.db.transaction(() => {
+    run(brain2.db, "insert into ig_posts (id, chave, status, tema, pilar, maturidade, legenda, textos, creditos, agendado_para, criado_em) values (?, ?, 'pendente', ?, ?, ?, ?, ?, ?, ?, ?)", id, chave4 || null, tema, pilar, maturidade, legenda, textos, creditos, agendado, agora);
+    slides.forEach((b, i) => run(brain2.db, "insert into ig_midia (id, post_id, ordem, b64) values (?, ?, ?, ?)", crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "").slice(0, 8), id, i, b));
+  });
+  brain2.setPolicy("ig_origem", origem);
+  brain2.audit("sistema", "ig_recebeu", tema, { slides: slides.length, maturidade });
+  brain2.emit("change");
+  return { id, status: "pendente", agendadoPara: agendado };
+}
+function servirMidia(brain2, nome) {
+  const m = nome.match(/^([a-f0-9]{40})\.jpg$/);
+  const r = m ? row(brain2.db, "select b64 from ig_midia where id = ?", m[1]) : void 0;
+  if (!r) return new Response("n\xE3o encontrado", { status: 404 });
+  const bin = Uint8Array.from(atob(r.b64), (c2) => c2.charCodeAt(0));
+  return new Response(bin, { status: 200, headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=86400" } });
+}
+var ver = (brain2, l) => ({
+  id: l.id,
+  status: l.status,
+  tema: l.tema,
+  pilar: l.pilar,
+  maturidade: l.maturidade,
+  legenda: l.legenda,
+  textos: l.textos,
+  creditos: l.creditos,
+  agendadoPara: l.agendado_para,
+  criadoEm: l.criado_em,
+  publicadoEm: l.publicado_em,
+  permalink: l.permalink,
+  erro: l.erro,
+  midias: rows(brain2.db, "select id from ig_midia where post_id = ? order by ordem", l.id).map((m) => `/api/midia/${m.id}.jpg`)
+});
+function igPainel(brain2, env) {
+  const ls = rows(brain2.db, "select * from ig_posts order by case status when 'pendente' then 0 when 'falhou' then 1 when 'aprovado' then 2 else 3 end, agendado_para desc limit 60");
+  return { configurado: !!(env.META_SYSTEM_USER_TOKEN && env.META_IG_ID), tokenEntrega: !!env.IG_INGEST_TOKEN, auto: brain2.policy("ig_auto_publicar", false) === true, posts: ls.map((l) => ver(brain2, l)) };
+}
+var TIPO_NO_PILAR = /est[aá]tico\s*[·:]\s*([^|]+)$/i;
+function resumir(l) {
+  if (!l.length) return { n: 0, alcanceMedio: 0, taxaAcao: 0 };
+  return { n: l.length, alcanceMedio: Math.round(l.reduce((t, x) => t + x.alcance, 0) / l.length), taxaAcao: Math.round(l.reduce((t, x) => t + x.acao / x.alcance, 0) / l.length * 1e4) / 1e4 };
+}
+function igDesempenho(brain2) {
+  const ls = rows(
+    brain2.db,
+    "select p.pilar, m.tipo, m.alcance, m.salvos, m.compartilhados, m.comentarios from ig_posts p join ig_post_metricas m on m.media_id = p.media_id where p.status = 'publicado' and m.alcance > 0"
+  );
+  const ponto = (l) => ({ alcance: l.alcance ?? 0, acao: (l.salvos ?? 0) + (l.compartilhados ?? 0) + (l.comentarios ?? 0) });
+  const car = ls.filter((l) => /carousel|album/i.test(l.tipo ?? ""));
+  const est = ls.filter((l) => !/carousel|album/i.test(l.tipo ?? ""));
+  const por = /* @__PURE__ */ new Map();
+  for (const l of est) {
+    const m = TIPO_NO_PILAR.exec(l.pilar);
+    if (!m) continue;
+    const k = m[1].trim().toLowerCase();
+    por.set(k, [...por.get(k) ?? [], ponto(l)]);
+  }
+  return { formatos: { carrossel: resumir(car.map(ponto)), estatico: resumir(est.map(ponto)) }, tipos: [...por].map(([tipo, v]) => ({ tipo, ...resumir(v) })).sort((a, b) => b.taxaAcao - a.taxaAcao) };
+}
+function igContexto(brain2) {
+  const ls = rows(brain2.db, "select * from ig_posts order by criado_em desc limit 60");
+  const fila = ls.filter((l) => l.status === "pendente" || l.status === "aprovado");
+  return {
+    recentes: ls.map((l) => ({ tema: l.tema, pilar: l.pilar, maturidade: l.maturidade, status: l.status, dia: new Date(l.agendado_para).toISOString().slice(0, 10), ...l.status === "rejeitado" && l.erro ? { motivoRejeicao: l.erro } : {} })),
+    pendentes: fila.length,
+    proximoLivre: Math.max(brain2.clock(), ...fila.map((l) => l.agendado_para)),
+    desempenho: igDesempenho(brain2)
+  };
+}
+function decidirPost(brain2, id, acao, motivo = "") {
+  const p = row(brain2.db, "select * from ig_posts where id = ?", id);
+  if (!p) throw new BrainError("not_found", "Post n\xE3o encontrado.");
+  if (p.status === "publicado") throw new BrainError("already_decided", "Esse post j\xE1 foi publicado.");
+  if (acao === "aprovar" && brain2.killed()) throw new BrainError("kill_switch", "Bot\xE3o de emerg\xEAncia ligado: aprova\xE7\xF5es bloqueadas.");
+  run(brain2.db, "update ig_posts set status = ?, erro = ?, decidido_em = ? where id = ?", acao === "aprovar" ? "aprovado" : "rejeitado", acao === "rejeitar" ? motivo.slice(0, 300) || null : null, brain2.clock(), id);
+  if (acao === "rejeitar") run(brain2.db, "delete from ig_midia where post_id = ?", id);
+  brain2.audit("voce", acao === "aprovar" ? "ig_aprovou" : "ig_rejeitou", p.tema);
+  brain2.emit("change");
+}
+function editarLegenda(brain2, id, legenda) {
+  const p = row(brain2.db, "select * from ig_posts where id = ?", id);
+  if (!p) throw new BrainError("not_found", "Post n\xE3o encontrado.");
+  if (p.status === "publicado") throw new BrainError("already_decided", "Esse post j\xE1 foi publicado.");
+  const t = legenda.trim().slice(0, 2200);
+  if (!t) throw new BrainError("invalid", "A legenda n\xE3o pode ficar vazia.");
+  const motivo = revisarTexto(t);
+  if (motivo) throw new BrainError("invalid", `A conformidade barrou essa legenda: ${motivo}.`);
+  run(brain2.db, "update ig_posts set legenda = ? where id = ?", t, id);
+  brain2.emit("change");
+}
+async function graph(env, f, metodo, caminho, params) {
+  const v = env.META_GRAPH_VERSION ?? "v23.0";
+  const qs = new URLSearchParams(params);
+  const res = await f(`https://graph.facebook.com/${v}/${caminho}${metodo === "GET" ? `?${qs}` : ""}`, { method: metodo, headers: { authorization: `Bearer ${env.META_SYSTEM_USER_TOKEN}`, ...metodo === "POST" ? { "content-type": "application/x-www-form-urlencoded" } : {} }, ...metodo === "POST" ? { body: qs } : {} });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new BrainError("invalid", `Instagram recusou (${res.status}): ${body.error?.message ?? "erro"}`);
+  return body;
+}
+var Pausa = class extends Error {
+  constructor() {
+    super("pausa");
+  }
+};
+async function publicarPost(brain2, env, id, f = fetch, espera = (ms2) => new Promise((r) => setTimeout(r, ms2))) {
+  if (brain2.killed()) throw new BrainError("kill_switch", "Bot\xE3o de emerg\xEAncia ligado.");
+  const p = row(brain2.db, "select * from ig_posts where id = ?", id);
+  if (!p) throw new BrainError("not_found", "Post n\xE3o encontrado.");
+  if (p.status === "publicado") throw new BrainError("already_decided", "J\xE1 foi publicado.");
+  if (p.status !== "aprovado" && p.status !== "falhou") throw new BrainError("invalid", "S\xF3 publico o que foi aprovado.");
+  const ig = env.META_IG_ID;
+  if (!env.META_SYSTEM_USER_TOKEN || !ig) throw new BrainError("invalid", "Falta META_SYSTEM_USER_TOKEN ou META_IG_ID nos secrets do Brain.");
+  const origem = env.BRAIN_PUBLIC_URL ?? brain2.policy("ig_origem", "");
+  if (!/^https:\/\//.test(origem)) throw new BrainError("invalid", "N\xE3o sei o endere\xE7o p\xFAblico do Brain para o Instagram buscar as imagens.");
+  const midias = rows(brain2.db, "select id from ig_midia where post_id = ? order by ordem", id).map((m) => `${origem}/api/midia/${m.id}.jpg`);
+  if (!midias.length) throw new BrainError("invalid", "Esse post n\xE3o tem imagem.");
+  run(brain2.db, "update ig_posts set status = 'falhou', erro = 'publica\xE7\xE3o interrompida: confira o perfil antes de tentar de novo' where id = ?", id);
+  const LIMITE = 30;
+  let usadas = 0;
+  const fc = (async (...a) => {
+    if (++usadas > LIMITE) throw new Pausa();
+    return f(...a);
+  });
+  const prog = row(brain2.db, "select filhos, container from ig_progresso where post_id = ?", id);
+  const filhos = prog ? JSON.parse(prog.filhos) : [];
+  try {
+    const pronto = async (container) => {
+      for (let i = 0; i < 10; i++) {
+        const st = await graph(env, fc, "GET", container, { fields: "status_code" });
+        if (st.status_code === "FINISHED" || st.status_code === void 0) return;
+        if (st.status_code === "ERROR" || st.status_code === "EXPIRED") throw new BrainError("invalid", `O Instagram n\xE3o processou a imagem (${st.status_code}).`);
+        await espera(3e3);
+      }
+      throw new Pausa();
+    };
+    let criacao;
+    if (midias.length === 1) {
+      criacao = prog?.container ?? (await graph(env, fc, "POST", `${ig}/media`, { image_url: midias[0], caption: p.legenda })).id;
+      run(brain2.db, "insert or replace into ig_progresso (post_id, filhos, container) values (?, '[]', ?)", id, criacao);
+    } else if (prog?.container) {
+      criacao = prog.container;
+    } else {
+      for (let i = filhos.length; i < midias.length; i++) {
+        const c2 = (await graph(env, fc, "POST", `${ig}/media`, { image_url: midias[i], is_carousel_item: "true" })).id;
+        filhos.push(c2);
+        run(brain2.db, "insert or replace into ig_progresso (post_id, filhos, container) values (?, ?, null)", id, JSON.stringify(filhos));
+      }
+      for (const c2 of filhos) await pronto(c2);
+      criacao = (await graph(env, fc, "POST", `${ig}/media`, { media_type: "CAROUSEL", children: filhos.join(","), caption: p.legenda })).id;
+      run(brain2.db, "insert or replace into ig_progresso (post_id, filhos, container) values (?, ?, ?)", id, JSON.stringify(filhos), criacao);
+    }
+    await pronto(criacao);
+    usadas = Math.min(usadas, LIMITE - 4);
+    const mediaId = (await graph(env, fc, "POST", `${ig}/media_publish`, { creation_id: criacao })).id;
+    const link = await graph(env, fc, "GET", mediaId, { fields: "permalink" }).then((r) => r.permalink ?? null).catch(() => null);
+    run(brain2.db, "update ig_posts set status = 'publicado', publicado_em = ?, media_id = ?, permalink = ?, erro = null where id = ?", brain2.clock(), mediaId, link, id);
+    run(brain2.db, "delete from ig_progresso where post_id = ?", id);
+    brain2.audit("sistema", "ig_publicou", p.tema, { mediaId });
+    brain2.emit("change");
+    return "Publicado no Instagram.";
+  } catch (e) {
+    if (e instanceof Pausa) {
+      run(brain2.db, "update ig_posts set status = 'aprovado', erro = 'em andamento: continuo na pr\xF3xima rodada' where id = ?", id);
+      brain2.emit("change");
+      return "Publica\xE7\xE3o em andamento: continua na pr\xF3xima rodada.";
+    }
+    const msg2 = e instanceof Error ? e.message : String(e);
+    run(brain2.db, "update ig_posts set status = 'falhou', erro = ? where id = ?", msg2.slice(0, 300), id);
+    brain2.emit("change");
+    throw e;
+  }
+}
+async function publicarDevidos(brain2, env, f = fetch) {
+  if (brain2.killed()) return null;
+  const agora = brain2.clock();
+  if (brain2.policy("ig_auto_publicar", false) === true) {
+    const esperaMs = Number(brain2.policy("ig_auto_espera_h", 12)) * 36e5;
+    for (const p of rows(brain2.db, "select id, tema from ig_posts where status = 'pendente' and agendado_para <= ? and criado_em <= ?", agora, agora - esperaMs)) {
+      run(brain2.db, "update ig_posts set status = 'aprovado', decidido_em = ? where id = ?", agora, p.id);
+      brain2.audit("sistema", "ig_aprovou_automatico", p.tema);
+    }
+  }
+  const hoje = row(brain2.db, "select count(*) as n from ig_posts where status = 'publicado' and publicado_em > ?", agora - 20 * 36e5)?.n ?? 0;
+  if (hoje >= Number(brain2.policy("ig_max_por_dia", 1))) return null;
+  const prox = row(brain2.db, "select id from ig_posts where status = 'aprovado' and agendado_para <= ? order by agendado_para asc limit 1", agora);
+  if (!prox) return null;
+  try {
+    return await publicarPost(brain2, env, prox.id, f);
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+}
+
 // packages/core/src/planejamento.ts
 var RESPONSAVEIS_PADRAO = ["Felipe Dalpra", "Cassio", "Felipe Augusto"];
 var STATUS = /* @__PURE__ */ new Set(["pendente", "andamento", "concluida"]);
@@ -6246,9 +6516,9 @@ function segundaDe(dia5) {
 var semanaAtual = (brain2) => segundaDe(brtDay(brain2.clock()));
 var somaDias2 = (dia5, n7) => new Date(Date.parse(`${dia5}T12:00:00Z`) + n7 * DAY9).toISOString().slice(0, 10);
 var responsaveis = (brain2) => brain2.policy("plan_responsaveis", RESPONSAVEIS_PADRAO);
-var ver = (l) => ({ id: l.id, semana: l.semana, tipo: l.tipo, titulo: l.titulo, dia: l.dia, formato: l.formato, responsavel: l.responsavel, status: l.status, pai: l.pai, ordem: l.ordem, notas: l.notas, criadoEm: l.criado_em, concluidoEm: l.concluido_em, veioDe: l.veio_de, concluidoPor: null, subtarefas: [] });
+var ver2 = (l) => ({ id: l.id, semana: l.semana, tipo: l.tipo, titulo: l.titulo, dia: l.dia, formato: l.formato, responsavel: l.responsavel, status: l.status, pai: l.pai, ordem: l.ordem, notas: l.notas, criadoEm: l.criado_em, concluidoEm: l.concluido_em, veioDe: l.veio_de, concluidoPor: null, subtarefas: [] });
 function itensDa(brain2, semana) {
-  const todos = rows(brain2.db, "select * from plan_itens where semana = ? order by ordem, criado_em", semana).map(ver);
+  const todos = rows(brain2.db, "select * from plan_itens where semana = ? order by ordem, criado_em", semana).map(ver2);
   const porId = new Map(todos.map((i) => [i.id, i]));
   for (const m of rows(brain2.db, "select m.item_id, m.quem from plan_marcas m join plan_itens i on i.id = m.item_id where i.semana = ?", semana)) {
     const it = porId.get(m.item_id);
@@ -6279,7 +6549,7 @@ function planPainel(brain2, semanaPedida) {
   const tarefas = itens2.filter((i) => i.tipo === "tarefa");
   const semanas = rows(brain2.db, "select distinct semana from plan_itens order by semana desc limit 26").map((s2) => s2.semana);
   if (!semanas.includes(atual)) semanas.unshift(atual);
-  const historico = semanas.slice(0, 12).map((s2) => {
+  const historico2 = semanas.slice(0, 12).map((s2) => {
     const l = itensDa(brain2, s2);
     return { semana: s2, ...taxa3(l), posts: taxa3(l.filter((i) => i.tipo === "post")), tarefas: taxa3(l.filter((i) => i.tipo === "tarefa")) };
   }).reverse();
@@ -6295,7 +6565,7 @@ function planPainel(brain2, semanaPedida) {
     posts,
     tarefas,
     resumo: { geral: taxa3(itens2), posts: taxa3(posts), tarefas: taxa3(tarefas), porResponsavel: porResp(itens2) },
-    historico,
+    historico: historico2,
     acumulado: { geral: taxa3(tudo), porResponsavel: porResp(tudo) },
     pendentesAnterior: anterior.filter((i) => i.status !== "concluida" && !jaTrazidos.has(i.id)).length,
     links: rows(brain2.db, "select token, responsavel from plan_links where semana = ? and revogado = 0 order by responsavel", semana)
@@ -6336,7 +6606,7 @@ function planAcao(brain2, body) {
     const titulo2 = body.titulo !== void 0 ? texto(body.titulo, 300) : l.titulo;
     if (!titulo2) throw new BrainError("invalid", "O t\xEDtulo n\xE3o pode ficar vazio.");
     const dia5 = body.dia !== void 0 ? body.dia === null || body.dia === "" ? null : Math.min(6, Math.max(0, Number(body.dia) | 0)) : l.dia;
-    run(brain2.db, "update plan_itens set titulo = ?, dia = ?, formato = ?, responsavel = ?, notas = ? where id = ?", titulo2, dia5, body.formato !== void 0 ? texto(body.formato, 30) : l.formato, body.responsavel !== void 0 ? texto(body.responsavel, 60) : l.responsavel, body.notas !== void 0 ? texto(body.notas, 2e3) : l.notas, l.id);
+    run(brain2.db, "update plan_itens set titulo = ?, dia = ?, formato = ?, responsavel = ?, notas = ? where id = ?", titulo2, dia5, body.formato !== void 0 ? texto(body.formato, 30) : l.formato, body.responsavel !== void 0 ? texto(body.responsavel, 60) : l.responsavel, body.notas !== void 0 ? texto(body.notas, 4e3) : l.notas, l.id);
   } else if (acao === "status") {
     const l = pegar(brain2, body.id);
     semana = l.semana;
@@ -6379,6 +6649,111 @@ function planAcao(brain2, body) {
   } else throw new BrainError("invalid", "A\xE7\xE3o desconhecida.");
   brain2.emit("change");
   return planPainel(brain2, semana);
+}
+
+// packages/core/src/reels.ts
+var CATEGORIAS = ["educa\xE7\xE3o", "bastidores", "hist\xF3ria", "convers\xE3o"];
+var DAY10 = 864e5;
+var somaDias3 = (d, n7) => new Date(Date.parse(`${d}T12:00:00Z`) + n7 * DAY10).toISOString().slice(0, 10);
+var MAX_ROTEIRO = 4e3;
+var norm2 = (s2) => s2.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+var STOP = /* @__PURE__ */ new Set(["de", "da", "do", "das", "dos", "a", "o", "as", "os", "e", "em", "no", "na", "um", "uma", "que", "por", "para", "com", "se", "voce", "seu", "sua", "nao", "mas", "como", "quando", "ou"]);
+var palavras = (s2) => new Set(norm2(s2).split(" ").filter((w) => w.length > 2 && !STOP.has(w)));
+function parecidos(a, b) {
+  if (norm2(a) === norm2(b)) return true;
+  const x = palavras(a), y = palavras(b);
+  if (x.size < 3 || y.size < 3) return false;
+  let comum = 0;
+  for (const w of x) if (y.has(w)) comum++;
+  return comum / Math.min(x.size, y.size) >= 0.7;
+}
+var categoriaDe = (notas) => /^Categoria:\s*([^\n·|]+)/i.exec(notas)?.[1]?.trim().toLowerCase() ?? "";
+function historico(brain2) {
+  return rows(
+    brain2.db,
+    "select semana, dia, titulo, notas, status from plan_itens where tipo = 'post' and pai is null and lower(formato) like 'reel%' order by semana desc, dia limit 400"
+  ).map((r) => ({ semana: r.semana, dia: r.dia, titulo: r.titulo, categoria: categoriaDe(r.notas), status: r.status }));
+}
+var proximaSemana = (brain2) => somaDias3(segundaDe(brtDay(brain2.clock())), 7);
+function reelsContexto(brain2, semanaPedida) {
+  const semana = semanaPedida ? segundaDe(semanaPedida) : proximaSemana(brain2);
+  const h = historico(brain2);
+  const recentes = h.filter((r) => r.semana >= somaDias3(semana, -28) && r.semana < semana);
+  const porSemana = /* @__PURE__ */ new Map();
+  for (const r of h) porSemana.set(r.semana, (porSemana.get(r.semana) ?? 0) + 1);
+  const ultimas = [...porSemana.entries()].filter(([s2]) => s2 < semana).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 3).map(([, n7]) => n7);
+  const tarefas = rows(brain2.db, "select titulo from plan_itens where semana = ? and tipo = 'tarefa' and pai is null order by ordem", semana).map((t) => t.titulo);
+  const carrosseis = rows(brain2.db, "select tema, pilar from ig_posts order by criado_em desc limit 40");
+  return {
+    semana,
+    dias: Array.from({ length: 7 }, (_, i) => ({ dia: i, data: somaDias3(semana, i) })),
+    jaTemNaSemana: h.filter((r) => r.semana === semana).map((r) => ({ dia: r.dia, titulo: r.titulo })),
+    quantidadeSugerida: ultimas.length ? Math.min(5, Math.max(3, Math.round(ultimas.reduce((a, b) => a + b, 0) / ultimas.length))) : 5,
+    categorias: CATEGORIAS,
+    categoriasNasUltimas4Semanas: Object.fromEntries(CATEGORIAS.map((c2) => [c2, recentes.filter((r) => r.categoria === c2).length])),
+    reelsJaFeitosOuPlanejados: h.filter((r) => r.semana !== semana).map((r) => ({ semana: r.semana, titulo: r.titulo, categoria: r.categoria || void 0 })),
+    temasDeCarrosselRecentes: carrosseis.map((c2) => c2.tema),
+    tarefasDaSemana: tarefas
+  };
+}
+function receberReels(brain2, body) {
+  const semana = body.semana ? segundaDe(String(body.semana)) : proximaSemana(brain2);
+  const lista2 = Array.isArray(body.reels) ? body.reels : [];
+  if (lista2.length < 1 || lista2.length > 7) throw new BrainError("invalid", "Mande de 1 a 7 reels.");
+  const h = historico(brain2);
+  const novos = [];
+  const rejeitados = [];
+  for (const r of lista2) {
+    const titulo2 = String(r.titulo ?? "").trim().slice(0, 300);
+    const roteiro = String(r.roteiro ?? "").trim();
+    const categoria2 = String(r.categoria ?? "").trim().toLowerCase();
+    if (!titulo2 || !roteiro) {
+      rejeitados.push({ titulo: titulo2 || "(sem t\xEDtulo)", motivo: "Faltou t\xEDtulo ou roteiro." });
+      continue;
+    }
+    if (!CATEGORIAS.includes(categoria2)) {
+      rejeitados.push({ titulo: titulo2, motivo: `categoria deve ser ${CATEGORIAS.join(", ")}.` });
+      continue;
+    }
+    if (roteiro.length > MAX_ROTEIRO) {
+      rejeitados.push({ titulo: titulo2, motivo: `roteiro acima de ${MAX_ROTEIRO} caracteres.` });
+      continue;
+    }
+    const igual2 = [...h.map((x) => x.titulo), ...novos.map((x) => x.titulo ?? "")].find((t) => parecidos(t, titulo2));
+    if (igual2) {
+      rejeitados.push({ titulo: titulo2, motivo: `parecido com um reel que j\xE1 existe: "${igual2}".` });
+      continue;
+    }
+    const motivo = revisarTexto(`${titulo2}
+${roteiro}`);
+    if (motivo) {
+      rejeitados.push({ titulo: titulo2, motivo: `conformidade: ${motivo}.` });
+      continue;
+    }
+    novos.push({ ...r, titulo: titulo2, categoria: categoria2, roteiro });
+  }
+  const agora = brain2.clock();
+  let ordem = row(brain2.db, "select max(ordem) as m from plan_itens where semana = ?", semana)?.m ?? 0;
+  for (const r of novos) {
+    const dia5 = r.dia == null ? null : Math.min(6, Math.max(0, Number(r.dia) | 0));
+    run(
+      brain2.db,
+      "insert into plan_itens (id, semana, tipo, titulo, dia, formato, responsavel, status, pai, ordem, notas, criado_em) values (?, ?, 'post', ?, ?, 'reel', ?, 'pendente', null, ?, ?, ?)",
+      crypto.randomUUID(),
+      semana,
+      r.titulo ?? "",
+      dia5,
+      String(r.responsavel ?? "Felipe Dalpra").slice(0, 60),
+      ++ordem,
+      r.roteiro ?? "",
+      agora
+    );
+  }
+  if (novos.length) {
+    brain2.audit("sistema", "reels_semana", semana, { criados: novos.length, rejeitados: rejeitados.length });
+    brain2.emit("change");
+  }
+  return { semana, criados: novos.length, rejeitados };
 }
 
 // packages/core/src/auth.ts
@@ -6600,8 +6975,8 @@ async function trocarSenha(brain2, id, atual, nova) {
 }
 
 // packages/core/src/plano-link.ts
-var DAY10 = 864e5;
-var somaDias3 = (dia5, n7) => new Date(Date.parse(`${dia5}T12:00:00Z`) + n7 * DAY10).toISOString().slice(0, 10);
+var DAY11 = 864e5;
+var somaDias4 = (dia5, n7) => new Date(Date.parse(`${dia5}T12:00:00Z`) + n7 * DAY11).toISOString().slice(0, 10);
 var DIAS2 = ["Segunda", "Ter\xE7a", "Quarta", "Quinta", "Sexta", "S\xE1bado", "Domingo"];
 function pegarLink(brain2, token) {
   const l = /^[0-9a-f]{48}$/.test(token) ? row(brain2.db, "select token, semana, responsavel, revogado from plan_links where token = ?", token) : void 0;
@@ -6615,7 +6990,7 @@ function vistaPublica(brain2, semana, responsavel) {
   const itens2 = todos.filter(meu).map(limpo);
   const posts = itens2.filter((i) => i.tipo === "post").sort((a, b) => (a.dia ?? 9) - (b.dia ?? 9) || a.ordem - b.ordem);
   const tarefas = itens2.filter((i) => i.tipo === "tarefa");
-  return { semana, fim: somaDias3(semana, 6), responsavel, resumo: taxa3(itens2), posts, tarefas };
+  return { semana, fim: somaDias4(semana, 6), responsavel, resumo: taxa3(itens2), posts, tarefas };
 }
 var vistaDoLink = (brain2, token) => {
   const l = pegarLink(brain2, token);
@@ -6722,7 +7097,7 @@ function pdfDaVista(v, linkUrl) {
   };
   if (v.posts.length) {
     titulo2("Posts da semana");
-    for (const p of v.posts) item(p, 0, `${p.dia != null ? `${DIAS2[p.dia].slice(0, 3)} ${dm(somaDias3(v.semana, p.dia))} \xB7 ` : ""}${p.formato ? `[${p.formato}] ` : ""}`, !v.responsavel);
+    for (const p of v.posts) item(p, 0, `${p.dia != null ? `${DIAS2[p.dia].slice(0, 3)} ${dm(somaDias4(v.semana, p.dia))} \xB7 ` : ""}${p.formato ? `[${p.formato}] ` : ""}`, !v.responsavel);
   }
   if (v.tarefas.length) {
     titulo2("Tarefas");
@@ -6870,276 +7245,6 @@ function carregar(){fetch(api).then(function(r){return r.json().then(function(j)
 carregar();setInterval(function(){if(!document.hidden)carregar()},45000);
 })();
 </script></body></html>`;
-
-// packages/core/src/compliance.ts
-var EXTERNAL2 = /* @__PURE__ */ new Set(["whatsapp", "email", "linkedin", "instagram"]);
-var NEEDS_CONSENT = /* @__PURE__ */ new Set(["whatsapp", "email"]);
-var TEXT_RULES = [
-  { id: "promessa", test: /\b(cura|curar|cure|garantid[oa]s?|garantimos|garantia de resultado|resultado garantido|sem risco|100 ?%)\b/i, why: "promete resultado a pacientes ou garantia, o que o CFP e a LGPD n\xE3o admitem", scope: "all" },
-  { id: "desconto", test: /\b(desconto|promo[cç][aã]o|cupom|black ?friday|de gra[cç]a por|[0-9]+ ?% off)\b/i, why: "oferece desconto ou promo\xE7\xE3o: nenhum agente faz isso, s\xF3 voc\xEA decide", scope: "draft" },
-  { id: "clinico", test: /\b(cpf|prontu[aá]rio|diagn[oó]stico d[eao]|cid[- ]?\d|laudo)\b/i, why: "cita dado cl\xEDnico de paciente, que nunca entra no Brain", scope: "all" },
-  { id: "pressao", test: /\b(últim[ao]s? (vaga|chance|hora)|só hoje|corra|n[aã]o perca)\b/i, why: "usa press\xE3o de urg\xEAncia artificial", scope: "draft" }
-];
-var complianceReviewer = (p, { db, now }) => {
-  for (const r of TEXT_RULES) {
-    const text = r.scope === "draft" ? p.draft ?? "" : `${p.title}
-${p.draft ?? ""}`;
-    if (r.test.test(text)) return { ok: false, note: r.why };
-  }
-  const publico = p.payload?.envio?.tipo === "instagram";
-  if (EXTERNAL2.has(p.channel) && p.draft && !publico) {
-    if (!p.contactRef) return { ok: false, note: "mensagem externa sem identificar o contato: n\xE3o d\xE1 para checar consentimento nem o intervalo entre contatos" };
-    const pl = p.payload;
-    const legitimo = p.channel === "email" && pl?.base === "legitimo_interesse_b2b" && !!pl.prospeccao;
-    if (legitimo && row(db, "select 1 as x from email_suppression where email = ?", p.contactRef.trim().toLowerCase())) return { ok: false, note: "esse contato pediu para sair ou deu erro de entrega" };
-    if (NEEDS_CONSENT.has(p.channel) && !legitimo) {
-      const c2 = row(db, "select revoked_at from consents where contact_ref = ? and channel = ?", p.contactRef, p.channel);
-      if (!c2 || c2.revoked_at) return { ok: false, note: `sem consentimento v\xE1lido para ${p.channel} desse contato` };
-    }
-    const policy = row(db, "select value from policies where key = 'contact_policy'");
-    const minDays = policy ? JSON.parse(policy.value).min_days_between : 3;
-    const last = row(db, "select max(at) as at from contact_log where contact_ref = ?", p.contactRef);
-    if (last?.at && now - last.at < minDays * 864e5) {
-      const d = Math.ceil((minDays * 864e5 - (now - last.at)) / 864e5);
-      return { ok: false, note: `esse contato recebeu mensagem h\xE1 menos de ${minDays} dias; liberar em ${d} dia(s)` };
-    }
-  }
-  return { ok: true };
-};
-
-// packages/core/src/instagram.ts
-var MAX_SLIDES = 10;
-var MAX_B64 = 13e5;
-var igual = (a, b) => {
-  if (a.length !== b.length) return false;
-  let d = 0;
-  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return d === 0;
-};
-function tokenValido(env, req) {
-  const t = env.IG_INGEST_TOKEN?.trim();
-  const h = req.headers.get("authorization") ?? "";
-  return !!t && t.length >= 24 && igual(h, `Bearer ${t}`);
-}
-function revisarTexto(texto2) {
-  if (/\b(cpf|diagn[oó]stico d[eao] (meu|minha|um|uma) paciente|cid[- ]?\d|laudo d[eao])\b/i.test(texto2)) return "cita dado cl\xEDnico de paciente, que nunca entra no Brain";
-  for (const r of TEXT_RULES) if (r.id !== "clinico" && r.test.test(texto2)) return r.why;
-  return null;
-}
-var MATURIDADES = /* @__PURE__ */ new Set(["existe", "piloto", "plano", "educativo"]);
-function receberPost(brain2, body, origem) {
-  const s2 = (k, max) => String(body[k] ?? "").trim().slice(0, max);
-  const legenda = s2("legenda", 2200), tema = s2("tema", 160), pilar = s2("pilar", 100), textos = s2("textos", 6e3), creditos = s2("creditos", 600), chave4 = s2("chave", 120);
-  const maturidade = s2("maturidade", 20) || "educativo";
-  const slides = Array.isArray(body.slides) ? body.slides.map(String) : [];
-  if (!legenda || !tema) throw new BrainError("invalid", "Faltou tema ou legenda.");
-  if (!MATURIDADES.has(maturidade)) throw new BrainError("invalid", "maturidade deve ser existe, piloto, plano ou educativo.");
-  if (slides.length < 1 || slides.length > MAX_SLIDES) throw new BrainError("invalid", `Mande de 1 a ${MAX_SLIDES} imagens.`);
-  for (const b of slides) {
-    if (b.length > MAX_B64) throw new BrainError("invalid", "Imagem grande demais: exporte em JPEG com at\xE9 ~900 KB.");
-    if (!b.startsWith("/9j/")) throw new BrainError("invalid", "As imagens devem ser JPEG em base64 (o Instagram s\xF3 aceita JPEG).");
-  }
-  const motivo = revisarTexto(`${legenda}
-${textos}`);
-  if (motivo) throw new BrainError("invalid", `A conformidade barrou esse post: ${motivo}. Reescreva e mande de novo.`);
-  if (chave4) {
-    const ja = row(brain2.db, "select id, status, agendado_para from ig_posts where chave = ?", chave4);
-    if (ja) return { id: ja.id, status: ja.status, agendadoPara: ja.agendado_para };
-  }
-  const agora = brain2.clock();
-  const ag = Date.parse(String(body.agendar_para ?? ""));
-  const agendado = Number.isFinite(ag) && ag > agora ? ag : agora;
-  const id = crypto.randomUUID();
-  brain2.db.transaction(() => {
-    run(brain2.db, "insert into ig_posts (id, chave, status, tema, pilar, maturidade, legenda, textos, creditos, agendado_para, criado_em) values (?, ?, 'pendente', ?, ?, ?, ?, ?, ?, ?, ?)", id, chave4 || null, tema, pilar, maturidade, legenda, textos, creditos, agendado, agora);
-    slides.forEach((b, i) => run(brain2.db, "insert into ig_midia (id, post_id, ordem, b64) values (?, ?, ?, ?)", crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "").slice(0, 8), id, i, b));
-  });
-  brain2.setPolicy("ig_origem", origem);
-  brain2.audit("sistema", "ig_recebeu", tema, { slides: slides.length, maturidade });
-  brain2.emit("change");
-  return { id, status: "pendente", agendadoPara: agendado };
-}
-function servirMidia(brain2, nome) {
-  const m = nome.match(/^([a-f0-9]{40})\.jpg$/);
-  const r = m ? row(brain2.db, "select b64 from ig_midia where id = ?", m[1]) : void 0;
-  if (!r) return new Response("n\xE3o encontrado", { status: 404 });
-  const bin = Uint8Array.from(atob(r.b64), (c2) => c2.charCodeAt(0));
-  return new Response(bin, { status: 200, headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=86400" } });
-}
-var ver2 = (brain2, l) => ({
-  id: l.id,
-  status: l.status,
-  tema: l.tema,
-  pilar: l.pilar,
-  maturidade: l.maturidade,
-  legenda: l.legenda,
-  textos: l.textos,
-  creditos: l.creditos,
-  agendadoPara: l.agendado_para,
-  criadoEm: l.criado_em,
-  publicadoEm: l.publicado_em,
-  permalink: l.permalink,
-  erro: l.erro,
-  midias: rows(brain2.db, "select id from ig_midia where post_id = ? order by ordem", l.id).map((m) => `/api/midia/${m.id}.jpg`)
-});
-function igPainel(brain2, env) {
-  const ls = rows(brain2.db, "select * from ig_posts order by case status when 'pendente' then 0 when 'falhou' then 1 when 'aprovado' then 2 else 3 end, agendado_para desc limit 60");
-  return { configurado: !!(env.META_SYSTEM_USER_TOKEN && env.META_IG_ID), tokenEntrega: !!env.IG_INGEST_TOKEN, auto: brain2.policy("ig_auto_publicar", false) === true, posts: ls.map((l) => ver2(brain2, l)) };
-}
-var TIPO_NO_PILAR = /est[aá]tico\s*[·:]\s*([^|]+)$/i;
-function resumir(l) {
-  if (!l.length) return { n: 0, alcanceMedio: 0, taxaAcao: 0 };
-  return { n: l.length, alcanceMedio: Math.round(l.reduce((t, x) => t + x.alcance, 0) / l.length), taxaAcao: Math.round(l.reduce((t, x) => t + x.acao / x.alcance, 0) / l.length * 1e4) / 1e4 };
-}
-function igDesempenho(brain2) {
-  const ls = rows(
-    brain2.db,
-    "select p.pilar, m.tipo, m.alcance, m.salvos, m.compartilhados, m.comentarios from ig_posts p join ig_post_metricas m on m.media_id = p.media_id where p.status = 'publicado' and m.alcance > 0"
-  );
-  const ponto = (l) => ({ alcance: l.alcance ?? 0, acao: (l.salvos ?? 0) + (l.compartilhados ?? 0) + (l.comentarios ?? 0) });
-  const car = ls.filter((l) => /carousel|album/i.test(l.tipo ?? ""));
-  const est = ls.filter((l) => !/carousel|album/i.test(l.tipo ?? ""));
-  const por = /* @__PURE__ */ new Map();
-  for (const l of est) {
-    const m = TIPO_NO_PILAR.exec(l.pilar);
-    if (!m) continue;
-    const k = m[1].trim().toLowerCase();
-    por.set(k, [...por.get(k) ?? [], ponto(l)]);
-  }
-  return { formatos: { carrossel: resumir(car.map(ponto)), estatico: resumir(est.map(ponto)) }, tipos: [...por].map(([tipo, v]) => ({ tipo, ...resumir(v) })).sort((a, b) => b.taxaAcao - a.taxaAcao) };
-}
-function igContexto(brain2) {
-  const ls = rows(brain2.db, "select * from ig_posts order by criado_em desc limit 60");
-  const fila = ls.filter((l) => l.status === "pendente" || l.status === "aprovado");
-  return {
-    recentes: ls.map((l) => ({ tema: l.tema, pilar: l.pilar, maturidade: l.maturidade, status: l.status, dia: new Date(l.agendado_para).toISOString().slice(0, 10), ...l.status === "rejeitado" && l.erro ? { motivoRejeicao: l.erro } : {} })),
-    pendentes: fila.length,
-    proximoLivre: Math.max(brain2.clock(), ...fila.map((l) => l.agendado_para)),
-    desempenho: igDesempenho(brain2)
-  };
-}
-function decidirPost(brain2, id, acao, motivo = "") {
-  const p = row(brain2.db, "select * from ig_posts where id = ?", id);
-  if (!p) throw new BrainError("not_found", "Post n\xE3o encontrado.");
-  if (p.status === "publicado") throw new BrainError("already_decided", "Esse post j\xE1 foi publicado.");
-  if (acao === "aprovar" && brain2.killed()) throw new BrainError("kill_switch", "Bot\xE3o de emerg\xEAncia ligado: aprova\xE7\xF5es bloqueadas.");
-  run(brain2.db, "update ig_posts set status = ?, erro = ?, decidido_em = ? where id = ?", acao === "aprovar" ? "aprovado" : "rejeitado", acao === "rejeitar" ? motivo.slice(0, 300) || null : null, brain2.clock(), id);
-  if (acao === "rejeitar") run(brain2.db, "delete from ig_midia where post_id = ?", id);
-  brain2.audit("voce", acao === "aprovar" ? "ig_aprovou" : "ig_rejeitou", p.tema);
-  brain2.emit("change");
-}
-function editarLegenda(brain2, id, legenda) {
-  const p = row(brain2.db, "select * from ig_posts where id = ?", id);
-  if (!p) throw new BrainError("not_found", "Post n\xE3o encontrado.");
-  if (p.status === "publicado") throw new BrainError("already_decided", "Esse post j\xE1 foi publicado.");
-  const t = legenda.trim().slice(0, 2200);
-  if (!t) throw new BrainError("invalid", "A legenda n\xE3o pode ficar vazia.");
-  const motivo = revisarTexto(t);
-  if (motivo) throw new BrainError("invalid", `A conformidade barrou essa legenda: ${motivo}.`);
-  run(brain2.db, "update ig_posts set legenda = ? where id = ?", t, id);
-  brain2.emit("change");
-}
-async function graph(env, f, metodo, caminho, params) {
-  const v = env.META_GRAPH_VERSION ?? "v23.0";
-  const qs = new URLSearchParams(params);
-  const res = await f(`https://graph.facebook.com/${v}/${caminho}${metodo === "GET" ? `?${qs}` : ""}`, { method: metodo, headers: { authorization: `Bearer ${env.META_SYSTEM_USER_TOKEN}`, ...metodo === "POST" ? { "content-type": "application/x-www-form-urlencoded" } : {} }, ...metodo === "POST" ? { body: qs } : {} });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new BrainError("invalid", `Instagram recusou (${res.status}): ${body.error?.message ?? "erro"}`);
-  return body;
-}
-var Pausa = class extends Error {
-  constructor() {
-    super("pausa");
-  }
-};
-async function publicarPost(brain2, env, id, f = fetch, espera = (ms2) => new Promise((r) => setTimeout(r, ms2))) {
-  if (brain2.killed()) throw new BrainError("kill_switch", "Bot\xE3o de emerg\xEAncia ligado.");
-  const p = row(brain2.db, "select * from ig_posts where id = ?", id);
-  if (!p) throw new BrainError("not_found", "Post n\xE3o encontrado.");
-  if (p.status === "publicado") throw new BrainError("already_decided", "J\xE1 foi publicado.");
-  if (p.status !== "aprovado" && p.status !== "falhou") throw new BrainError("invalid", "S\xF3 publico o que foi aprovado.");
-  const ig = env.META_IG_ID;
-  if (!env.META_SYSTEM_USER_TOKEN || !ig) throw new BrainError("invalid", "Falta META_SYSTEM_USER_TOKEN ou META_IG_ID nos secrets do Brain.");
-  const origem = env.BRAIN_PUBLIC_URL ?? brain2.policy("ig_origem", "");
-  if (!/^https:\/\//.test(origem)) throw new BrainError("invalid", "N\xE3o sei o endere\xE7o p\xFAblico do Brain para o Instagram buscar as imagens.");
-  const midias = rows(brain2.db, "select id from ig_midia where post_id = ? order by ordem", id).map((m) => `${origem}/api/midia/${m.id}.jpg`);
-  if (!midias.length) throw new BrainError("invalid", "Esse post n\xE3o tem imagem.");
-  run(brain2.db, "update ig_posts set status = 'falhou', erro = 'publica\xE7\xE3o interrompida: confira o perfil antes de tentar de novo' where id = ?", id);
-  const LIMITE = 30;
-  let usadas = 0;
-  const fc = (async (...a) => {
-    if (++usadas > LIMITE) throw new Pausa();
-    return f(...a);
-  });
-  const prog = row(brain2.db, "select filhos, container from ig_progresso where post_id = ?", id);
-  const filhos = prog ? JSON.parse(prog.filhos) : [];
-  try {
-    const pronto = async (container) => {
-      for (let i = 0; i < 10; i++) {
-        const st = await graph(env, fc, "GET", container, { fields: "status_code" });
-        if (st.status_code === "FINISHED" || st.status_code === void 0) return;
-        if (st.status_code === "ERROR" || st.status_code === "EXPIRED") throw new BrainError("invalid", `O Instagram n\xE3o processou a imagem (${st.status_code}).`);
-        await espera(3e3);
-      }
-      throw new Pausa();
-    };
-    let criacao;
-    if (midias.length === 1) {
-      criacao = prog?.container ?? (await graph(env, fc, "POST", `${ig}/media`, { image_url: midias[0], caption: p.legenda })).id;
-      run(brain2.db, "insert or replace into ig_progresso (post_id, filhos, container) values (?, '[]', ?)", id, criacao);
-    } else if (prog?.container) {
-      criacao = prog.container;
-    } else {
-      for (let i = filhos.length; i < midias.length; i++) {
-        const c2 = (await graph(env, fc, "POST", `${ig}/media`, { image_url: midias[i], is_carousel_item: "true" })).id;
-        filhos.push(c2);
-        run(brain2.db, "insert or replace into ig_progresso (post_id, filhos, container) values (?, ?, null)", id, JSON.stringify(filhos));
-      }
-      for (const c2 of filhos) await pronto(c2);
-      criacao = (await graph(env, fc, "POST", `${ig}/media`, { media_type: "CAROUSEL", children: filhos.join(","), caption: p.legenda })).id;
-      run(brain2.db, "insert or replace into ig_progresso (post_id, filhos, container) values (?, ?, ?)", id, JSON.stringify(filhos), criacao);
-    }
-    await pronto(criacao);
-    usadas = Math.min(usadas, LIMITE - 4);
-    const mediaId = (await graph(env, fc, "POST", `${ig}/media_publish`, { creation_id: criacao })).id;
-    const link = await graph(env, fc, "GET", mediaId, { fields: "permalink" }).then((r) => r.permalink ?? null).catch(() => null);
-    run(brain2.db, "update ig_posts set status = 'publicado', publicado_em = ?, media_id = ?, permalink = ?, erro = null where id = ?", brain2.clock(), mediaId, link, id);
-    run(brain2.db, "delete from ig_progresso where post_id = ?", id);
-    brain2.audit("sistema", "ig_publicou", p.tema, { mediaId });
-    brain2.emit("change");
-    return "Publicado no Instagram.";
-  } catch (e) {
-    if (e instanceof Pausa) {
-      run(brain2.db, "update ig_posts set status = 'aprovado', erro = 'em andamento: continuo na pr\xF3xima rodada' where id = ?", id);
-      brain2.emit("change");
-      return "Publica\xE7\xE3o em andamento: continua na pr\xF3xima rodada.";
-    }
-    const msg2 = e instanceof Error ? e.message : String(e);
-    run(brain2.db, "update ig_posts set status = 'falhou', erro = ? where id = ?", msg2.slice(0, 300), id);
-    brain2.emit("change");
-    throw e;
-  }
-}
-async function publicarDevidos(brain2, env, f = fetch) {
-  if (brain2.killed()) return null;
-  const agora = brain2.clock();
-  if (brain2.policy("ig_auto_publicar", false) === true) {
-    const esperaMs = Number(brain2.policy("ig_auto_espera_h", 12)) * 36e5;
-    for (const p of rows(brain2.db, "select id, tema from ig_posts where status = 'pendente' and agendado_para <= ? and criado_em <= ?", agora, agora - esperaMs)) {
-      run(brain2.db, "update ig_posts set status = 'aprovado', decidido_em = ? where id = ?", agora, p.id);
-      brain2.audit("sistema", "ig_aprovou_automatico", p.tema);
-    }
-  }
-  const hoje = row(brain2.db, "select count(*) as n from ig_posts where status = 'publicado' and publicado_em > ?", agora - 20 * 36e5)?.n ?? 0;
-  if (hoje >= Number(brain2.policy("ig_max_por_dia", 1))) return null;
-  const prox = row(brain2.db, "select id from ig_posts where status = 'aprovado' and agendado_para <= ? order by agendado_para asc limit 1", agora);
-  if (!prox) return null;
-  try {
-    return await publicarPost(brain2, env, prox.id, f);
-  } catch (e) {
-    return e instanceof Error ? e.message : String(e);
-  }
-}
 
 // packages/core/src/llm.ts
 function llmConfig(env, kind) {
@@ -7496,7 +7601,7 @@ function relatorioHtml(d, resumo2, acoes) {
 }
 
 // packages/core/src/relatorio-semanal.ts
-var DAY11 = 864e5;
+var DAY12 = 864e5;
 var DESTINO_PADRAO = "felipeodriosolladalpra@gmail.com";
 var SISTEMA2 = `Voc\xEA \xE9 o analista de tr\xE1fego e aquisi\xE7\xE3o da Synapsa, plataforma para psic\xF3logos e cl\xEDnicas no Brasil, e do diret\xF3rio de psic\xF3logos (synapsa.chat). Fala com o Felipe, fundador. Portugu\xEAs, direto, sem corporativ\xEAs.
 Receba o bloco FATOS (semana atual contra a anterior) e a lista acoesJaIdentificadas (o que o sistema j\xE1 mandou o Felipe fazer). Devolva o resumo e, s\xF3 se houver algo que essa lista N\xC3O cobre, at\xE9 2 a\xE7\xF5es extras. Se a lista j\xE1 cobre tudo, devolva "decisoes": [].
@@ -7514,7 +7619,7 @@ function variacao(atual, anterior) {
 }
 var dd2 = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 var par = (a, b) => ({ atual: a, anterior: b });
-function somaDias4(serie, campo) {
+function somaDias5(serie, campo) {
   const l = serie.slice(-14);
   const a = l.slice(-7).reduce((t, x) => t + Number(x[campo] ?? 0), 0);
   const b = l.slice(0, Math.max(0, l.length - 7)).reduce((t, x) => t + Number(x[campo] ?? 0), 0);
@@ -7522,8 +7627,8 @@ function somaDias4(serie, campo) {
 }
 function dadosDaSemana(brain2, env) {
   const hoje = brain2.clock();
-  const ate = brtDay(hoje - DAY11);
-  const de = brtDay(hoje - 7 * DAY11);
+  const ate = brtDay(hoje - DAY12);
+  const de = brtDay(hoje - 7 * DAY12);
   const d = { periodo: { de, ate }, google: [], visitas: [], meta: { anuncios: null, instagram: null }, diretorio: null, tendencias: { primeiraLeitura: true, novas: [], destaques: [] } };
   let gsc = null;
   try {
@@ -7533,8 +7638,8 @@ function dadosDaSemana(brain2, env) {
   for (const s2 of gsc?.sites ?? []) {
     d.google.push({
       site: s2.rotulo,
-      cliques: somaDias4(s2.serie, "clicks"),
-      impressoes: somaDias4(s2.serie, "impressions"),
+      cliques: somaDias5(s2.serie, "clicks"),
+      impressoes: somaDias5(s2.serie, "impressions"),
       topBuscas: s2.queries.slice(0, 5).map((q) => ({ busca: q.chave, cliques: q.clicks, impressoes: q.impressions, posicao: Math.round(q.position * 10) / 10 }))
     });
   }
@@ -7546,7 +7651,7 @@ function dadosDaSemana(brain2, env) {
   for (const s2 of ga?.sites ?? []) {
     d.visitas.push({
       site: s2.rotulo,
-      sessoes: somaDias4(s2.serie, "sessoes"),
+      sessoes: somaDias5(s2.serie, "sessoes"),
       ultimoDia: s2.ultimoDia,
       canais: s2.canais.slice(0, 6).map((c2) => ({ canal: c2.chave, sessoes: c2.sessoes, antes: c2.anterior.sessoes })),
       campanhas: s2.campanhas.slice(0, 8).map((c2) => ({ campanha: c2.chave, sessoes: c2.sessoes, antes: c2.anterior.sessoes }))
@@ -7555,7 +7660,7 @@ function dadosDaSemana(brain2, env) {
       const perfis = s2.paginas.filter((p) => p.chave.startsWith("/psicologo/"));
       const perfisGoogle = gsc?.sites.find((x) => x.id === "diretorio")?.perfis ?? null;
       d.diretorio = {
-        sessoes: somaDias4(s2.serie, "sessoes"),
+        sessoes: somaDias5(s2.serie, "sessoes"),
         perfisMaisVistos: perfis.slice(0, 6).map((p) => ({ perfil: p.chave.replace("/psicologo/", ""), sessoes: p.sessoes, antes: p.anterior.sessoes })),
         perfisComVisita: perfis.filter((p) => p.sessoes > 0).length,
         perfisNoGoogle: perfisGoogle ? { total: perfisGoogle.total, comImpressao: perfisGoogle.comImpressao, comClique: perfisGoogle.comClique } : null
@@ -7563,7 +7668,7 @@ function dadosDaSemana(brain2, env) {
     }
   }
   try {
-    const ini1 = brtDay(hoje - 7 * DAY11), ini0 = brtDay(hoje - 14 * DAY11), fim0 = brtDay(hoje - 8 * DAY11);
+    const ini1 = brtDay(hoje - 7 * DAY12), ini0 = brtDay(hoje - 14 * DAY12), fim0 = brtDay(hoje - 8 * DAY12);
     const soma3 = (a2, b2) => row(brain2.db, "select coalesce(sum(spend),0) as g, coalesce(sum(impressions),0) as i, coalesce(sum(reach),0) as r, coalesce(sum(link_clicks),0) as l, coalesce(sum(leads),0) as ld from meta_ad_dia where day >= ? and day <= ?", a2, b2);
     const a = soma3(ini1, ate), b = soma3(ini0, fim0);
     if (a.g || b.g || a.i || b.i) {
@@ -7593,7 +7698,7 @@ function dadosDaSemana(brain2, env) {
   return d;
 }
 var PESO = { alto: 0, medio: 1, baixo: 2 };
-var dias = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / DAY11);
+var dias = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / DAY12);
 function acoesDaSemana(d) {
   const a = [];
   const m = d.meta?.anuncios;
@@ -9702,6 +9807,12 @@ function createHandler(svc) {
         if (!tokenValido(svc.env, req)) return json(401, { error: "token inv\xE1lido" });
         if (req.method === "GET" && url.pathname.endsWith("/contexto")) return json(200, igContexto(brain2));
         if (req.method === "POST" && url.pathname.endsWith("/entrega")) return json(200, receberPost(brain2, await readJson(req, 14e6), url.origin));
+        return json(405, { error: "m\xE9todo n\xE3o permitido" });
+      }
+      if (url.pathname === "/api/reels/contexto" || url.pathname === "/api/reels/entrega") {
+        if (!tokenValido(svc.env, req)) return json(401, { error: "token inv\xE1lido" });
+        if (req.method === "GET" && url.pathname.endsWith("/contexto")) return json(200, reelsContexto(brain2, url.searchParams.get("semana") ?? void 0));
+        if (req.method === "POST" && url.pathname.endsWith("/entrega")) return json(200, receberReels(brain2, await readJson(req, 4e5)));
         return json(405, { error: "m\xE9todo n\xE3o permitido" });
       }
       if (req.method === "GET" && url.pathname === "/api/privacidade") return new Response(POLITICA_HTML(svc.env.PRIVACY_CONTACT ?? "contato@synapsa.chat"), { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=3600", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'" } });

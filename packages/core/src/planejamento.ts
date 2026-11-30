@@ -132,7 +132,7 @@ export function planAcao(brain: Brain, body: Record<string, unknown>): PlanPaine
     const titulo = body.titulo !== undefined ? texto(body.titulo, 300) : l.titulo;
     if (!titulo) throw new BrainError("invalid", "O título não pode ficar vazio.");
     const dia = body.dia !== undefined ? (body.dia === null || body.dia === "" ? null : Math.min(6, Math.max(0, Number(body.dia) | 0))) : l.dia;
-    run(brain.db, "update plan_itens set titulo = ?, dia = ?, formato = ?, responsavel = ?, notas = ? where id = ?", titulo, dia, body.formato !== undefined ? texto(body.formato, 30) : l.formato, body.responsavel !== undefined ? texto(body.responsavel, 60) : l.responsavel, body.notas !== undefined ? texto(body.notas, 2000) : l.notas, l.id);
+    run(brain.db, "update plan_itens set titulo = ?, dia = ?, formato = ?, responsavel = ?, notas = ? where id = ?", titulo, dia, body.formato !== undefined ? texto(body.formato, 30) : l.formato, body.responsavel !== undefined ? texto(body.responsavel, 60) : l.responsavel, body.notas !== undefined ? texto(body.notas, 4000) : l.notas, l.id);
   } else if (acao === "status") {
     const l = pegar(brain, body.id);
     semana = l.semana;

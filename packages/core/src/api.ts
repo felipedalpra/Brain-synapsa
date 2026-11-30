@@ -15,6 +15,7 @@ import { autonomosAtivar, autonomosPainel, gerarAutonomos } from "./autonomos";
 import { marcarWhatsapp } from "./prospeccao-whatsapp";
 import { gscPainelCompleto, sincronizarGsc } from "./gsc";
 import { estadoFrescor } from "./frescor";
+import { receberReels, reelsContexto } from "./reels";
 import { configurar as instinctConfigurar, painel as instinctPainel, preparar as instinctPreparar, sincronizar as instinctSincronizar } from "./instinct";
 import { descobrirPropriedades, gaPainel, propriedadesGa, sincronizarGa } from "./ga";
 import { criarLink, planAcao, planPainel } from "./planejamento";
@@ -157,6 +158,14 @@ export function createHandler(svc: Services): (req: Request) => Promise<Response
         if (!tokenValido(svc.env, req)) return json(401, { error: "token inválido" });
         if (req.method === "GET" && url.pathname.endsWith("/contexto")) return json(200, igContexto(brain));
         if (req.method === "POST" && url.pathname.endsWith("/entrega")) return json(200, receberPost(brain, await readJson(req, 14_000_000), url.origin));
+        return json(405, { error: "método não permitido" });
+      }
+
+      // Reels da semana: a tarefa de domingo lê o histórico e entrega os reels com roteiro (mesmo token de entrega; só lê e cria reels).
+      if (url.pathname === "/api/reels/contexto" || url.pathname === "/api/reels/entrega") {
+        if (!tokenValido(svc.env, req)) return json(401, { error: "token inválido" });
+        if (req.method === "GET" && url.pathname.endsWith("/contexto")) return json(200, reelsContexto(brain, url.searchParams.get("semana") ?? undefined));
+        if (req.method === "POST" && url.pathname.endsWith("/entrega")) return json(200, receberReels(brain, await readJson(req, 400_000)));
         return json(405, { error: "método não permitido" });
       }
 
