@@ -267,6 +267,21 @@ create table if not exists fin_cobrancas (
   ativa integer not null default 1,
   criado_em integer not null
 );
+create table if not exists fin_campanhas (
+  id integer primary key autoincrement,
+  nome text not null,
+  canal text not null,
+  data text not null,
+  gasto real not null default 0,
+  obs text,
+  criado_em integer not null
+);
+create table if not exists fin_origem (
+  assinatura text primary key,       -- source:external_id da assinatura
+  campanha_id integer not null,
+  padrao text not null,              -- trecho do nome que aparece nos pagamentos (extrato/Stripe)
+  inicio text not null               -- data do primeiro pagamento
+);
 create table if not exists fin_config (
   chave text primary key,
   valor text not null

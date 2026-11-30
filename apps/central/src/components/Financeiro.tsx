@@ -11,6 +11,7 @@ import { useBrain } from "../store";
 import { avisos } from "./Avisos";
 import { FinDre } from "./FinDre";
 import { FinLancar } from "./FinLancar";
+import { FinAquisicao } from "./FinAquisicao";
 import { useInspetor, NumClick, verAssinaturas } from "./Inspetor";
 
 export const Qt = (e) =>
@@ -965,6 +966,7 @@ export function Financeiro() {
           ["contas", "Contas"],
           ["projecao", "Proje\xE7\xE3o"],
           ["indicadores", "Indicadores"],
+          ["aquisicao", "Aquisição"],
           ["cadastros", "Cadastros"],
         ].map(([h, f]) => (
           <button type="button" aria-pressed={u === h} className={u === h ? "on" : ""} onClick={() => v(h)}>
@@ -1200,6 +1202,7 @@ export function Financeiro() {
         </div>
       ) : null}
       {u === "projecao" ? <FinProjecao d={a} rodar={x} /> : null}
+      {u === "aquisicao" ? <div className="dash-grid"><FinAquisicao /></div> : null}
       {u === "indicadores" ? <FinMrr d={a} /> : null}
     </div>
   );

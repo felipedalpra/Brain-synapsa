@@ -3521,3 +3521,14 @@ body.rec-mode .office-line > span:not(.chip-vitrine) {
 .leitura-item.imp-baixo{border-left-color:rgba(255,255,255,.3)}
 .leitura-topo{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .leitura-topo b{flex:1 1 220px}
+
+.aq-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; align-items: end; margin: 10px 0; }
+.aq-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); min-width: 0; }
+.aq-form input, .aq-form select { background: var(--bg-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; font: inherit; min-width: 0; }
+.aq-form .aq-obs { grid-column: 1 / -1; }
+.aq-acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.aq-dica { grid-column: 1 / -1; }
+.aq-rolagem { overflow-x: auto; margin: 10px 0; }
+.aq-tab { width: 100%; border-collapse: collapse; font-size: 13px; }
+.aq-tab th, .aq-tab td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.aq-tab th { color: var(--muted); font-weight: 500; }

@@ -16,6 +16,7 @@ import { marcarWhatsapp } from "./prospeccao-whatsapp";
 import { gscPainelCompleto, sincronizarGsc } from "./gsc";
 import { estadoFrescor } from "./frescor";
 import { receberReels, reelsContexto } from "./reels";
+import { aquisicaoPainel, removerCampanha, salvarCampanha, vincular } from "./fin-aquisicao";
 import { configurar as instinctConfigurar, painel as instinctPainel, mover as instinctMover, preparar as instinctPreparar, sincronizar as instinctSincronizar } from "./instinct";
 import { descobrirPropriedades, gaPainel, propriedadesGa, sincronizarGa } from "./ga";
 import { criarLink, planAcao, planPainel } from "./planejamento";
@@ -197,6 +198,7 @@ export function createHandler(svc: Services): (req: Request) => Promise<Response
       if (req.method === "GET" && url.pathname === "/api/dashboard") return out(200, dashboardData(brain));
       if (req.method === "GET" && url.pathname === "/api/midia-detalhe") return out(200, midiaDetalhe(brain, url.searchParams.get("tipo") ?? "", url.searchParams.get("metrica") ?? "", url.searchParams.get("de"), url.searchParams.get("ate")));
       if (req.method === "GET" && url.pathname === "/api/midia") return out(200, midiaPainel(brain, url.searchParams.get("de"), url.searchParams.get("ate")));
+      if (req.method === "GET" && url.pathname === "/api/financeiro/aquisicao") return out(200, aquisicaoPainel(brain));
       if (req.method === "GET" && url.pathname === "/api/financeiro") return out(200, finPainel(brain.db, brain.clock()));
       if (req.method === "GET" && url.pathname === "/api/financeiro/detalhe") return out(200, finDetalhe(brain.db, brain.clock(), url.searchParams.get("linha") ?? "", url.searchParams.get("mes") ?? "", url.searchParams.get("base") === "caixa" ? "caixa" : "competencia"));
       if (req.method === "GET" && url.pathname === "/api/voz") return out(200, { neural: !!svc.env.OPENAI_API_KEY, voz: svc.env.VOZ_JARVIS ?? "onyx" });
@@ -382,6 +384,9 @@ export function createHandler(svc: Services): (req: Request) => Promise<Response
           if (!Number.isInteger(id) || id < 1) throw new BrainError("invalid", "Falta o id da conta.");
           return id;
         };
+        if (rota === "campanha") return out(200, { id: salvarCampanha(brain, body as never) });
+        if (rota === "campanha/remover") { removerCampanha(brain, idDe()); return out(200, { ok: true }); }
+        if (rota === "origem") { vincular(brain, body as never); return out(200, { ok: true }); }
         if (rota === "importar") {
           const resumo: Record<string, unknown> = {};
           if (body.extrato !== undefined) {

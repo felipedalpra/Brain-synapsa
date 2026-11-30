@@ -393,7 +393,7 @@ interface ExtRow {
 }
 
 export const IGNORAR = "Ignorar";
-const ignorado = (e: { categoria: string | null }) => (e.categoria ?? "").trim().toLowerCase() === "ignorar";
+export const ignorado = (e: { categoria: string | null }) => (e.categoria ?? "").trim().toLowerCase() === "ignorar";
 
 /** Marca (ou desmarca) um lançamento do extrato como "fora da DRE e do caixa": movimentação de outro negócio, por exemplo. O saldo do banco continua somando tudo. */
 export function finIgnorarExtrato(db: Db, id: number, ignorar: boolean): void {
@@ -411,7 +411,7 @@ export function finClassificarExtrato(db: Db, id: number, cat: string, descricao
   if (descricao && descricao.trim()) run(db, "update fin_extrato set descricao = ? where id = ?", descricao.trim().slice(0, 200), id);
 }
 
-const subsDe = (db: Db) => rows<SubscriptionRow>(db, "select source, external_id, professional_id, label, list_price_brl, effective_price_brl, discount_ends_at, status from subscriptions");
+export const subsDe = (db: Db) => rows<SubscriptionRow>(db, "select source, external_id, professional_id, label, list_price_brl, effective_price_brl, discount_ends_at, status from subscriptions");
 const nomesStripe = (db: Db): Record<string, string> => {
   const m: Record<string, string> = {};
   for (const x of faturasStripe(db)) if (x.cliente_id) m[x.cliente_id] = x.nome;

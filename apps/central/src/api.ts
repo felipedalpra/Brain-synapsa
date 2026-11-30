@@ -141,6 +141,10 @@ export const api = {
       descartar: a,
     }),
   financeiro: () => chamar("/api/financeiro"),
+  finAquisicao: () => chamar("/api/financeiro/aquisicao"),
+  finCampanha: (c) => post("/api/financeiro/campanha", c),
+  finCampanhaRemover: (id) => post("/api/financeiro/campanha/remover", { id }),
+  finOrigem: (o) => post("/api/financeiro/origem", o),
   finConta: (e) =>
     post("/api/financeiro/conta", {
       conta: e,

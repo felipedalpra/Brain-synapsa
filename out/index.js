@@ -1252,8 +1252,8 @@ function respond(input, v) {
     return { text: `${by("conectado").length} integra\xE7\xF5es ligadas, ${by("pronto").length} com credencial pronta esperando o Worker, ${by("manual").length} manual e ${by("pendente").length} pendentes${pendentes ? ` (${pendentes})` : ""}. As que travam mais agentes s\xE3o Plataforma e Supabase.` };
   }
   if (/(custo|gasto|token|\bia\b)/.test(q)) {
-    const dia5 = Object.values(v.runtime).reduce((n7, r) => n7 + r.costBrl, 0);
-    return { text: `Hoje os agentes custaram ${brl(dia5)}. No m\xEAs: ${brl(M2.llmSpentMonthBrl)} de ${brl(M2.llmCapMonthlyBrl)} de teto, ${Math.round(M2.llmSpentMonthBrl / M2.llmCapMonthlyBrl * 100)}% usado.` };
+    const dia6 = Object.values(v.runtime).reduce((n7, r) => n7 + r.costBrl, 0);
+    return { text: `Hoje os agentes custaram ${brl(dia6)}. No m\xEAs: ${brl(M2.llmSpentMonthBrl)} de ${brl(M2.llmCapMonthlyBrl)} de teto, ${Math.round(M2.llmSpentMonthBrl / M2.llmCapMonthlyBrl * 100)}% usado.` };
   }
   if (/(fila|aprova|pendente|propost|decis)/.test(q)) {
     if (pending.length === 0) return { text: "Fila vazia. Nada espera por voc\xEA." };
@@ -1833,6 +1833,21 @@ create table if not exists fin_cobrancas (
   forma text not null default 'pix',
   ativa integer not null default 1,
   criado_em integer not null
+);
+create table if not exists fin_campanhas (
+  id integer primary key autoincrement,
+  nome text not null,
+  canal text not null,
+  data text not null,
+  gasto real not null default 0,
+  obs text,
+  criado_em integer not null
+);
+create table if not exists fin_origem (
+  assinatura text primary key,       -- source:external_id da assinatura
+  campanha_id integer not null,
+  padrao text not null,              -- trecho do nome que aparece nos pagamentos (extrato/Stripe)
+  inicio text not null               -- data do primeiro pagamento
 );
 create table if not exists fin_config (
   chave text primary key,
@@ -3686,16 +3701,16 @@ function porCategoria(qs) {
   return [...g].map(([categoria2, l]) => ({ categoria: categoria2, rotulo: ROTULO_CATEGORIA[categoria2], buscas: l.length, ...somar(l) })).sort((a, b) => b.impressions - a.impressions);
 }
 function cobertura(qs) {
-  const cid = /* @__PURE__ */ new Map(), tem = /* @__PURE__ */ new Map();
+  const cid = /* @__PURE__ */ new Map(), tem2 = /* @__PURE__ */ new Map();
   for (const c2 of CAPITAIS) cid.set(c2, []);
-  for (const t of Object.keys(TEMAS)) tem.set(t, []);
+  for (const t of Object.keys(TEMAS)) tem2.set(t, []);
   for (const q of qs) {
     const i = classificarBusca(q.chave);
     if (i.cidade) cid.set(i.cidade, [...cid.get(i.cidade) ?? [], q]);
-    if (i.tema && i.categoria !== "marca") tem.set(i.tema, [...tem.get(i.tema) ?? [], q]);
+    if (i.tema && i.categoria !== "marca") tem2.set(i.tema, [...tem2.get(i.tema) ?? [], q]);
   }
   const monta = (m) => [...m].map(([nome, l]) => ({ nome, buscas: l.length, melhor: l.length ? [...l].sort((a, b) => a.position - b.position)[0].chave : null, ...somar(l) })).sort((a, b) => b.impressions - a.impressions || b.buscas - a.buscas || a.nome.localeCompare(b.nome));
-  return { cidades: monta(cid), temas: monta(tem) };
+  return { cidades: monta(cid), temas: monta(tem2) };
 }
 function oportunidades(qs, paginaDaBusca = /* @__PURE__ */ new Map()) {
   return qs.filter((q) => classificarBusca(q.chave).categoria !== "marca" && q.impressions >= 3 && q.ctr < 0.05 && q.position >= 3).map((q) => {
@@ -4015,10 +4030,10 @@ function statusDe(v) {
   return /abord|enviad|cont[ae]t/.test(s2) ? "abordado" : "abordado";
 }
 var chaveDe = (whats, tipo, nome) => whats.length >= 10 ? whats : `${tipo}:${nome.toLowerCase()}`;
-function interpretar(dia5, leads) {
+function interpretar(dia6, leads) {
   let ignoradas = 0;
   const dias2 = [];
-  for (const r of dia5) {
+  for (const r of dia6) {
     if (!r.some((c2) => String(c2 ?? "").trim())) continue;
     const d = dataIso(r[0]), t = tipoDe(r[1]);
     if (!d || !t) {
@@ -4548,11 +4563,11 @@ async function sincronizarMidia(brain2, env, opts = {}) {
   } else out.push({ parte: "An\xFAncios", ok: false, erro: "Falta META_AD_ACCOUNT_ID nos secrets." });
   if (igId) {
     await parte("Instagram por dia", async () => {
-      const tem = new Set(rows(brain2.db, "select day from ig_dia where reach is not null").map((r) => r.day));
+      const tem2 = new Set(rows(brain2.db, "select day from ig_dia where reach is not null").map((r) => r.day));
       let n7 = 0;
       for (let i = 1; i <= 30; i++) {
         const d = brtDay(now - i * 864e5);
-        if (i > 3 && tem.has(d)) continue;
+        if (i > 3 && tem2.has(d)) continue;
         const r = await fetchIgDia(version, igId, token, d);
         run(brain2.db, "insert into ig_dia (day, reach, profile_views, link_taps, interacoes, novos, updated_at) values (?, ?, ?, ?, ?, null, ?) on conflict(day) do update set reach = excluded.reach, profile_views = excluded.profile_views, link_taps = excluded.link_taps, interacoes = excluded.interacoes, updated_at = excluded.updated_at", r.day, r.reach, r.profile_views, r.link_taps, r.interacoes, now);
         n7++;
@@ -4638,7 +4653,7 @@ function analiseInstagram(brain2, per = periodoDe(brain2)) {
   const posts = comMetrica.map((p) => {
     const alcance = p.alcance ?? 0;
     const interacoesN = p.interacoes ?? (p.curtidas ?? 0) + (p.comentarios ?? 0) + (p.salvos ?? 0) + (p.compartilhados ?? 0);
-    const dia5 = p.publicado ? brtDay(Date.parse(p.publicado)) : "";
+    const dia6 = p.publicado ? brtDay(Date.parse(p.publicado)) : "";
     return {
       ...p,
       alcance,
@@ -4647,8 +4662,8 @@ function analiseInstagram(brain2, per = periodoDe(brain2)) {
       interacoesN,
       taxaInteracao: alcance ? interacoesN / alcance : 0,
       taxaSalvo: alcance ? (p.salvos ?? 0) / alcance : 0,
-      dia: dia5,
-      diaSemana: dia5 ? (/* @__PURE__ */ new Date(`${dia5}T12:00:00-03:00`)).getDay() : 0,
+      dia: dia6,
+      diaSemana: dia6 ? (/* @__PURE__ */ new Date(`${dia6}T12:00:00-03:00`)).getDay() : 0,
       formato: formato(p.tipo),
       tituloCurto: (p.legenda ?? "").replace(/\s+/g, " ").slice(0, 70)
     };
@@ -5339,27 +5354,27 @@ function limpa(tipo, resto) {
   const r = resto.replace(/^"|"$/g, "").replace(/^Cp\s*:\s*\d+-/i, "").trim();
   return (r ? `${tipo} - ${r}` : tipo).replace(/\s+/g, " ").slice(0, 200);
 }
-function lerExtratoInterTexto(texto2) {
+function lerExtratoInterTexto(texto3) {
   const itens2 = [];
-  let dia5 = null;
-  const saldo = /Saldo total\s*\n?\s*(?:.*\n)?\s*R\$\s*([\d.]+,\d{2})/.exec(texto2);
-  const per = /Per[ií]odo:\s*(\d{2})\/(\d{2})\/(\d{4})\s*a\s*(\d{2})\/(\d{2})\/(\d{4})/.exec(texto2);
-  for (const bruta of texto2.split(/\r?\n/)) {
+  let dia6 = null;
+  const saldo = /Saldo total\s*\n?\s*(?:.*\n)?\s*R\$\s*([\d.]+,\d{2})/.exec(texto3);
+  const per = /Per[ií]odo:\s*(\d{2})\/(\d{2})\/(\d{4})\s*a\s*(\d{2})\/(\d{2})\/(\d{4})/.exec(texto3);
+  for (const bruta of texto3.split(/\r?\n/)) {
     const l = bruta.trim();
     if (!l) continue;
     const d = /^(\d{1,2}) de ([A-Za-zçÇ]+) de (\d{4})\b/.exec(l);
     if (d) {
       const m = MESES.indexOf(d[2].toLowerCase());
       if (m < 0) throw new BrainError("invalid", `M\xEAs n\xE3o reconhecido no extrato: "${d[2]}".`);
-      dia5 = `${d[3]}-${String(m + 1).padStart(2, "0")}-${d[1].padStart(2, "0")}`;
+      dia6 = `${d[3]}-${String(m + 1).padStart(2, "0")}-${d[1].padStart(2, "0")}`;
       continue;
     }
     const t = /^(.*?)\s+(-?)R\$\s*([\d.]+,\d{2})\s+(-?)R\$\s*([\d.]+,\d{2})\s*$/.exec(l);
-    if (!t || !dia5) continue;
+    if (!t || !dia6) continue;
     const valor = r23((t[2] ? -1 : 1) * brNum(t[3]));
     const corpo2 = t[1].trim();
     const q = /^([^":]+?):?\s*"(.*)"$/.exec(corpo2);
-    itens2.push({ data: dia5, descricao: q ? limpa(q[1].trim(), q[2]) : limpa(corpo2, ""), valor });
+    itens2.push({ data: dia6, descricao: q ? limpa(q[1].trim(), q[2]) : limpa(corpo2, ""), valor });
   }
   return {
     itens: itens2,
@@ -5367,9 +5382,9 @@ function lerExtratoInterTexto(texto2) {
     periodo: per ? { de: `${per[3]}-${per[2]}-${per[1]}`, ate: `${per[6]}-${per[5]}-${per[4]}` } : null
   };
 }
-function lerExtratoInterCsv(texto2) {
+function lerExtratoInterCsv(texto3) {
   const itens2 = [];
-  for (const bruta of texto2.split(/\r?\n/)) {
+  for (const bruta of texto3.split(/\r?\n/)) {
     const c2 = bruta.split(";").map((x) => x.trim().replace(/^"|"$/g, ""));
     if (c2.length < 4) continue;
     const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(c2[0]);
@@ -5382,9 +5397,9 @@ function lerExtratoInterCsv(texto2) {
   }
   return { itens: itens2, saldoFinal: null, periodo: null };
 }
-function lerExtratoInter(texto2) {
-  if (texto2.length > 15e5) throw new BrainError("invalid", "Arquivo grande demais para um extrato.");
-  const r = /Per[ií]odo:|de Setembro|\d{1,2} de [A-Za-zç]+ de \d{4}/.test(texto2) ? lerExtratoInterTexto(texto2) : lerExtratoInterCsv(texto2);
+function lerExtratoInter(texto3) {
+  if (texto3.length > 15e5) throw new BrainError("invalid", "Arquivo grande demais para um extrato.");
+  const r = /Per[ií]odo:|de Setembro|\d{1,2} de [A-Za-zç]+ de \d{4}/.test(texto3) ? lerExtratoInterTexto(texto3) : lerExtratoInterCsv(texto3);
   if (!r.itens.length) throw new BrainError("invalid", "N\xE3o encontrei lan\xE7amentos nesse arquivo. Use o extrato do Inter em PDF (texto) ou CSV.");
   return r;
 }
@@ -5856,11 +5871,11 @@ function mensagemWhatsapp(nome, etapa) {
   const n7 = nomeCurto(nome);
   return etapa === 0 ? `Ol\xE1, tudo bem? Aqui \xE9 o Felipe, da Synapsa. Ajudamos cl\xEDnicas de psicologia como a ${n7} a centralizar toda a opera\xE7\xE3o num s\xF3 lugar, tirar processos manuais e automatizar as tarefas administrativas, para a equipe ganhar tempo. Posso te mostrar em uma demonstra\xE7\xE3o de 30 minutos? Mais detalhes em ${utm(SITE_CLINICAS, "whatsapp", "prospeccao", "clinicas")}` : `Oi! S\xF3 retomando minha mensagem sobre a ${n7}. Se fizer sentido ver a demonstra\xE7\xE3o de 30 minutos, \xE9 s\xF3 me avisar o melhor dia e hor\xE1rio. Se n\xE3o for o momento, sem problema algum.`;
 }
-var linkWhatsapp = (numero, texto2) => `https://wa.me/${numero}?text=${encodeURIComponent(texto2)}`;
+var linkWhatsapp = (numero, texto3) => `https://wa.me/${numero}?text=${encodeURIComponent(texto3)}`;
 var capDia = (brain2) => Math.max(1, Math.min(30, Number(brain2.policy("prospect_whatsapp_daily", 10)) || 10));
 function enviadosHoje(brain2) {
-  const dia5 = brtDay(brain2.clock());
-  return rows(brain2.db, "select enviado_em from prospect_whatsapp where pulado = 0 and enviado_em > ?", brain2.clock() - 2 * DAY6).filter((r) => brtDay(r.enviado_em) === dia5).length;
+  const dia6 = brtDay(brain2.clock());
+  return rows(brain2.db, "select enviado_em from prospect_whatsapp where pulado = 0 and enviado_em > ?", brain2.clock() - 2 * DAY6).filter((r) => brtDay(r.enviado_em) === dia6).length;
 }
 function painelWhatsapp(brain2) {
   const cap2 = capDia(brain2);
@@ -5885,8 +5900,8 @@ function painelWhatsapp(brain2) {
     if (!e0) etapa = 0;
     else if (!e1 && e0.pulado === 0 && agora - e0.enviado_em >= DIAS_FOLLOWUP * DAY6) etapa = 1;
     if (etapa === null) continue;
-    const texto2 = mensagemWhatsapp(p.nome, etapa);
-    fila.push({ prospectId: p.id, nome: p.nome, cidade: p.cidade, telefone: p.telefone, etapa, texto: texto2, link: linkWhatsapp(n7.numero, texto2), nota: p.nota });
+    const texto3 = mensagemWhatsapp(p.nome, etapa);
+    fila.push({ prospectId: p.id, nome: p.nome, cidade: p.cidade, telefone: p.telefone, etapa, texto: texto3, link: linkWhatsapp(n7.numero, texto3), nota: p.nota });
   }
   fila.sort((a, b) => b.etapa - a.etapa || b.nota - a.nota);
   return { fila: fila.slice(0, restante), enviadosHoje: feitos, capDia: cap2, restanteHoje: restante };
@@ -6303,9 +6318,9 @@ function tokenValido(env, req) {
   const h = req.headers.get("authorization") ?? "";
   return !!t && t.length >= 24 && igual(h, `Bearer ${t}`);
 }
-function revisarTexto(texto2) {
-  if (/\b(cpf|diagn[oó]stico d[eao] (meu|minha|um|uma) paciente|cid[- ]?\d|laudo d[eao])\b/i.test(texto2)) return "cita dado cl\xEDnico de paciente, que nunca entra no Brain";
-  for (const r of TEXT_RULES) if (r.id !== "clinico" && r.test.test(texto2)) return r.why;
+function revisarTexto(texto3) {
+  if (/\b(cpf|diagn[oó]stico d[eao] (meu|minha|um|uma) paciente|cid[- ]?\d|laudo d[eao])\b/i.test(texto3)) return "cita dado cl\xEDnico de paciente, que nunca entra no Brain";
+  for (const r of TEXT_RULES) if (r.id !== "clinico" && r.test.test(texto3)) return r.why;
   return null;
 }
 var MATURIDADES = /* @__PURE__ */ new Set(["existe", "piloto", "plano", "educativo"]);
@@ -6536,14 +6551,14 @@ function criarLink(brain2, semana, responsavel) {
   brain2.audit("voce", "plan_link_criado", semana, { responsavel });
   return token;
 }
-function segundaDe(dia5) {
-  const d = /* @__PURE__ */ new Date(`${dia5}T12:00:00Z`);
+function segundaDe(dia6) {
+  const d = /* @__PURE__ */ new Date(`${dia6}T12:00:00Z`);
   if (Number.isNaN(d.getTime())) throw new BrainError("invalid", "Semana inv\xE1lida.");
   const dow = (d.getUTCDay() + 6) % 7;
   return new Date(d.getTime() - dow * DAY9).toISOString().slice(0, 10);
 }
 var semanaAtual = (brain2) => segundaDe(brtDay(brain2.clock()));
-var somaDias2 = (dia5, n7) => new Date(Date.parse(`${dia5}T12:00:00Z`) + n7 * DAY9).toISOString().slice(0, 10);
+var somaDias2 = (dia6, n7) => new Date(Date.parse(`${dia6}T12:00:00Z`) + n7 * DAY9).toISOString().slice(0, 10);
 var responsaveis = (brain2) => brain2.policy("plan_responsaveis", RESPONSAVEIS_PADRAO);
 var ver2 = (l) => ({ id: l.id, semana: l.semana, tipo: l.tipo, titulo: l.titulo, dia: l.dia, formato: l.formato, responsavel: l.responsavel, status: l.status, pai: l.pai, ordem: l.ordem, notas: l.notas, criadoEm: l.criado_em, concluidoEm: l.concluido_em, veioDe: l.veio_de, concluidoPor: null, subtarefas: [] });
 function itensDa(brain2, semana) {
@@ -6624,18 +6639,18 @@ function planAcao(brain2, body) {
     if (pai?.pai) throw new BrainError("invalid", "Subtarefa n\xE3o pode ter subtarefa.");
     const tipo = pai ? pai.tipo : body.tipo === "post" ? "post" : "tarefa";
     if (pai) semana = pai.semana;
-    const dia5 = tipo === "post" && body.dia != null && body.dia !== "" ? Math.min(6, Math.max(0, Number(body.dia) | 0)) : null;
+    const dia6 = tipo === "post" && body.dia != null && body.dia !== "" ? Math.min(6, Math.max(0, Number(body.dia) | 0)) : null;
     const resp = texto(body.responsavel, 60) || pai?.responsavel || "";
     const ordem = (row(brain2.db, "select max(ordem) as m from plan_itens where semana = ?", semana)?.m ?? 0) + 1;
-    run(brain2.db, "insert into plan_itens (id, semana, tipo, titulo, dia, formato, responsavel, status, pai, ordem, notas, criado_em) values (?, ?, ?, ?, ?, ?, ?, 'pendente', ?, ?, '', ?)", crypto.randomUUID(), semana, tipo, titulo2, dia5, texto(body.formato, 30), resp, pai?.id ?? null, ordem, agora);
+    run(brain2.db, "insert into plan_itens (id, semana, tipo, titulo, dia, formato, responsavel, status, pai, ordem, notas, criado_em) values (?, ?, ?, ?, ?, ?, ?, 'pendente', ?, ?, '', ?)", crypto.randomUUID(), semana, tipo, titulo2, dia6, texto(body.formato, 30), resp, pai?.id ?? null, ordem, agora);
     sincronizarPai(brain2, pai?.id ?? null);
   } else if (acao === "editar") {
     const l = pegar(brain2, body.id);
     semana = l.semana;
     const titulo2 = body.titulo !== void 0 ? texto(body.titulo, 300) : l.titulo;
     if (!titulo2) throw new BrainError("invalid", "O t\xEDtulo n\xE3o pode ficar vazio.");
-    const dia5 = body.dia !== void 0 ? body.dia === null || body.dia === "" ? null : Math.min(6, Math.max(0, Number(body.dia) | 0)) : l.dia;
-    run(brain2.db, "update plan_itens set titulo = ?, dia = ?, formato = ?, responsavel = ?, notas = ? where id = ?", titulo2, dia5, body.formato !== void 0 ? texto(body.formato, 30) : l.formato, body.responsavel !== void 0 ? texto(body.responsavel, 60) : l.responsavel, body.notas !== void 0 ? texto(body.notas, 4e3) : l.notas, l.id);
+    const dia6 = body.dia !== void 0 ? body.dia === null || body.dia === "" ? null : Math.min(6, Math.max(0, Number(body.dia) | 0)) : l.dia;
+    run(brain2.db, "update plan_itens set titulo = ?, dia = ?, formato = ?, responsavel = ?, notas = ? where id = ?", titulo2, dia6, body.formato !== void 0 ? texto(body.formato, 30) : l.formato, body.responsavel !== void 0 ? texto(body.responsavel, 60) : l.responsavel, body.notas !== void 0 ? texto(body.notas, 4e3) : l.notas, l.id);
   } else if (acao === "status") {
     const l = pegar(brain2, body.id);
     semana = l.semana;
@@ -6764,14 +6779,14 @@ ${roteiro}`);
   const agora = brain2.clock();
   let ordem = row(brain2.db, "select max(ordem) as m from plan_itens where semana = ?", semana)?.m ?? 0;
   for (const r of novos) {
-    const dia5 = r.dia == null ? null : Math.min(6, Math.max(0, Number(r.dia) | 0));
+    const dia6 = r.dia == null ? null : Math.min(6, Math.max(0, Number(r.dia) | 0));
     run(
       brain2.db,
       "insert into plan_itens (id, semana, tipo, titulo, dia, formato, responsavel, status, pai, ordem, notas, criado_em) values (?, ?, 'post', ?, ?, 'reel', ?, 'pendente', null, ?, ?, ?)",
       crypto.randomUUID(),
       semana,
       r.titulo ?? "",
-      dia5,
+      dia6,
       String(r.responsavel ?? "Felipe Dalpra").slice(0, 60),
       ++ordem,
       r.roteiro ?? "",
@@ -6783,6 +6798,874 @@ ${roteiro}`);
     brain2.emit("change");
   }
   return { semana, criados: novos.length, rejeitados };
+}
+
+// packages/core/src/fin-proj.ts
+var r24 = (n7) => Math.round(n7 * 100) / 100;
+var HORIZONTE_MESES = 36;
+function mesMais(ref, n7) {
+  const [y, m] = ref.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + n7, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+var CENARIOS = [
+  { id: "conservador", label: "Conservador", novos: 0.5, churn: 1.5 },
+  { id: "base", label: "Base", novos: 1, churn: 1 },
+  { id: "otimista", label: "Otimista", novos: 1.5, churn: 0.5 }
+];
+function projetar(mrrAtual, saldoInicial, mesRef, p, meta) {
+  const custo = p.custoMensal ?? p.custoMensalAuto;
+  const meses = Array.from({ length: HORIZONTE_MESES }, (_, i) => mesMais(mesRef, i + 1));
+  const cenarios = CENARIOS.map((c2) => {
+    const novos = p.novosPorMes * c2.novos;
+    const churn = Math.min(0.99, p.churn * c2.churn);
+    let mrr = mrrAtual;
+    let saldo = saldoInicial;
+    const out = { id: c2.id, label: c2.label, novosPorMes: r24(novos), churn, mrr: [], entradas: [], saidas: [], saldo: [], mesDaMeta: null };
+    meses.forEach((mes2, i) => {
+      mrr = mrr - mrr * churn + novos * p.precoNovo;
+      const entradas = mrr;
+      const saidas = custo + mrr * p.aliquotaImpostos;
+      saldo += entradas - saidas;
+      out.mrr.push(r24(mrr));
+      out.entradas.push(r24(entradas));
+      out.saidas.push(r24(saidas));
+      out.saldo.push(r24(saldo));
+      if (out.mesDaMeta === null && mrr >= meta) out.mesDaMeta = meses[i];
+    });
+    return out;
+  });
+  return { meses, saldoInicial: r24(saldoInicial), cenarios };
+}
+function diaMenos(hoje, n7) {
+  return new Date(Date.parse(`${hoje}T12:00:00Z`) - n7 * 864e5).toISOString().slice(0, 10);
+}
+function indicadores(i) {
+  const notas = [];
+  const ticket = i.clientes ? r24(i.mrr / i.clientes) : null;
+  const alvo = diaMenos(i.hoje, 30);
+  const base = [...i.mrrSerie].reverse().find((p) => p.day <= alvo);
+  let cresc = null;
+  if (base && base.total > 0) cresc = Math.round((i.mrr - base.total) / base.total * 1e3) / 10;
+  else notas.push("Crescimento de 30 dias aparece quando o hist\xF3rico de MRR tiver 30 dias.");
+  const margem = i.entradasMes > 0 ? Math.round(i.resultadoMes / i.entradasMes * 1e3) / 10 : null;
+  const ltv = ticket !== null && i.churn > 0 ? r24(ticket / i.churn) : null;
+  let cac = null;
+  if (i.gastoMarketing3m > 0 && i.clientesNovos3m && i.clientesNovos3m > 0) cac = r24(i.gastoMarketing3m / i.clientesNovos3m);
+  else notas.push("CAC precisa de gasto em Marketing e Vendas pago e de clientes novos contados no per\xEDodo.");
+  const ltvCac = ltv !== null && cac ? Math.round(ltv / cac * 10) / 10 : null;
+  const payback = cac !== null && ticket ? Math.round(cac / ticket * 10) / 10 : null;
+  notas.push(`LTV usa o churn de ${Math.round(i.churn * 1e3) / 10}% ao m\xEAs das premissas, n\xE3o um churn medido.`);
+  return {
+    mrr: r24(i.mrr),
+    arr: r24(i.mrr * 12),
+    clientesAtivos: i.clientes,
+    ticketMedio: ticket,
+    crescimentoMrr30dPct: cresc,
+    margemMesPct: margem,
+    cac,
+    ltv,
+    ltvCac,
+    paybackMeses: payback,
+    mrrSerie: i.mrrSerie,
+    metaMrr: { valor: i.meta.valor, data: i.meta.data, falta: r24(Math.max(0, i.meta.valor - i.mrr)) },
+    notas
+  };
+}
+
+// packages/core/src/fin-stripe.ts
+async function fetchFaturasPagas(key, f = fetch) {
+  const out = [];
+  let after;
+  for (let page = 0; page < 30; page++) {
+    const qs = new URLSearchParams({ status: "paid", limit: "100" });
+    if (after) qs.set("starting_after", after);
+    const res = await f(`https://api.stripe.com/v1/invoices?${qs}`, { headers: { authorization: `Bearer ${key}` } });
+    if (!res.ok) throw new Error(`stripe invoices: ${res.status}${res.status === 403 || res.status === 401 ? " (a chave de leitura precisa da permiss\xE3o Invoices: leitura)" : ""}`);
+    const body = await res.json();
+    out.push(...body.data);
+    if (!body.has_more || body.data.length === 0) break;
+    after = body.data[body.data.length - 1].id;
+  }
+  return out;
+}
+async function sincronizarFaturasStripe(brain2, env, f = fetch) {
+  if (!env.STRIPE_READ_KEY) return { ok: false, faturas: 0, erro: "Sem STRIPE_READ_KEY." };
+  try {
+    const inv = (await fetchFaturasPagas(env.STRIPE_READ_KEY, f)).filter((i) => i.currency.toLowerCase() === "brl" && i.amount_paid > 0);
+    const agora = brain2.clock();
+    tx(brain2.db, () => {
+      for (const i of inv) {
+        const quando = (i.status_transitions?.paid_at ?? i.created) * 1e3;
+        run(
+          brain2.db,
+          `insert into fin_stripe_fatura (id, cliente_id, nome, data, valor, atualizado_em) values (?, ?, ?, ?, ?, ?)
+          on conflict(id) do update set cliente_id = excluded.cliente_id, nome = excluded.nome, data = excluded.data, valor = excluded.valor, atualizado_em = excluded.atualizado_em`,
+          i.id,
+          i.customer,
+          i.customer_name || i.customer_email || i.customer || "Cliente Stripe",
+          brtDay(quando),
+          i.amount_paid / 100,
+          agora
+        );
+      }
+    });
+    return { ok: true, faturas: inv.length };
+  } catch (e) {
+    return { ok: false, faturas: 0, erro: e instanceof Error ? e.message : String(e) };
+  }
+}
+var faturasStripe = (db) => rows(db, "select id, cliente_id, nome, data, valor from fin_stripe_fatura order by data, id");
+
+// packages/core/src/fin.ts
+var CATEGORIAS_RECEITA = ["Recorr\xEAncia (Mensalidade)", "Implementa\xE7\xE3o/Setup", "Outras Receitas"];
+var CATEGORIAS_DESPESA = ["Custos Diretos (CMV)", "Pessoal", "Marketing e Vendas", "Tecnologia/Ferramentas", "Administrativas", "Financeiras", "Impostos e Taxas", "Outras Despesas"];
+var r25 = (n7) => Math.round(n7 * 100) / 100;
+var DATA2 = /^\d{4}-\d{2}-\d{2}$/;
+var DIA2 = 864e5;
+function categoria(c2, entrada) {
+  const t = (c2 ?? "").trim();
+  if (entrada) return CATEGORIAS_RECEITA.find((x) => x.toLowerCase() === t.toLowerCase()) ?? "Outras Receitas";
+  if (t.toLowerCase() === "impostos") return "Impostos e Taxas";
+  return CATEGORIAS_DESPESA.find((x) => x.toLowerCase() === t.toLowerCase()) ?? "Outras Despesas";
+}
+var diaMs = (d) => Date.parse(`${d}T12:00:00-03:00`);
+var mesDe = (d) => d.slice(0, 7);
+function somaMeses(d, n7) {
+  const [y, m, dia6] = d.split("-").map(Number);
+  const alvo = new Date(Date.UTC(y, m - 1 + n7, 1));
+  const ult = new Date(Date.UTC(alvo.getUTCFullYear(), alvo.getUTCMonth() + 1, 0)).getUTCDate();
+  return `${alvo.getUTCFullYear()}-${String(alvo.getUTCMonth() + 1).padStart(2, "0")}-${String(Math.min(dia6, ult)).padStart(2, "0")}`;
+}
+var nomeMes = (ref) => {
+  const [y, m] = ref.split("-");
+  return `${["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"][Number(m) - 1]}/${y.slice(2)}`;
+};
+var PREMISSAS_PADRAO2 = { novos_por_mes: 2, preco_novo: 49, churn: 0.05 };
+function cfgNum(db, chave4) {
+  const a = row(db, "select valor from fin_config where chave = ?", chave4);
+  if (!a || a.valor === "") return null;
+  const n7 = Number(a.valor);
+  return Number.isFinite(n7) ? n7 : null;
+}
+function finConfig(db) {
+  const n7 = cfgNum(db, "aliquota_impostos") ?? 0.16;
+  return { aliquotaImpostos: n7 >= 0 && n7 < 1 ? n7 : 0.16 };
+}
+function finSetAliquota(db, aliquota) {
+  if (!(aliquota >= 0 && aliquota < 1)) throw new BrainError("invalid", "A al\xEDquota \xE9 um n\xFAmero entre 0 e 1 (ex.: 0,16 para 16%).");
+  run(db, "insert into fin_config (chave, valor) values ('aliquota_impostos', ?) on conflict(chave) do update set valor = excluded.valor", String(aliquota));
+}
+function finPremissas(db, custoMensalAuto) {
+  const novos = cfgNum(db, "novos_por_mes");
+  const preco = cfgNum(db, "preco_novo");
+  const churn = cfgNum(db, "churn");
+  return {
+    novosPorMes: novos !== null && novos >= 0 ? novos : PREMISSAS_PADRAO2.novos_por_mes,
+    precoNovo: preco !== null && preco > 0 ? preco : PREMISSAS_PADRAO2.preco_novo,
+    churn: churn !== null && churn >= 0 && churn < 1 ? churn : PREMISSAS_PADRAO2.churn,
+    custoMensal: cfgNum(db, "custo_mensal"),
+    custoMensalAuto,
+    aliquotaImpostos: finConfig(db).aliquotaImpostos
+  };
+}
+function finSetPremissas(db, p) {
+  const put = (k, v) => run(db, "insert into fin_config (chave, valor) values (?, ?) on conflict(chave) do update set valor = excluded.valor", k, v);
+  if (p.novosPorMes !== void 0) {
+    if (!(p.novosPorMes >= 0 && p.novosPorMes <= 200)) throw new BrainError("invalid", "Novos clientes por m\xEAs: n\xFAmero entre 0 e 200.");
+    put("novos_por_mes", String(p.novosPorMes));
+  }
+  if (p.precoNovo !== void 0) {
+    if (!(p.precoNovo > 0 && p.precoNovo <= 1e4)) throw new BrainError("invalid", "Pre\xE7o do plano: valor positivo.");
+    put("preco_novo", String(p.precoNovo));
+  }
+  if (p.churn !== void 0) {
+    if (!(p.churn >= 0 && p.churn < 1)) throw new BrainError("invalid", "Churn mensal: n\xFAmero entre 0 e 1 (ex.: 0,05 para 5%).");
+    put("churn", String(p.churn));
+  }
+  if (p.custoMensal !== void 0) {
+    if (p.custoMensal !== null && !(p.custoMensal >= 0 && p.custoMensal <= 1e7)) throw new BrainError("invalid", "Custo mensal: valor positivo, ou vazio para usar a m\xE9dia real.");
+    put("custo_mensal", p.custoMensal === null ? "" : String(p.custoMensal));
+  }
+  if (p.aliquotaImpostos !== void 0) finSetAliquota(db, p.aliquotaImpostos);
+}
+function finCobrancas(db) {
+  return rows(db, "select id, nome, valor, dia, forma, ativa from fin_cobrancas order by nome, id").map((c2) => ({ ...c2, ativa: c2.ativa === 1 }));
+}
+function finAddCobranca(db, agora, c2) {
+  const nome = (c2.nome ?? "").trim();
+  if (!nome || nome.length > 120) throw new BrainError("invalid", "D\xEA um nome para a cobran\xE7a (at\xE9 120 caracteres).");
+  if (!(c2.valor > 0 && c2.valor <= 1e6)) throw new BrainError("invalid", "O valor da cobran\xE7a \xE9 positivo.");
+  if (!Number.isInteger(c2.dia) || c2.dia < 1 || c2.dia > 31) throw new BrainError("invalid", "O dia da cobran\xE7a vai de 1 a 31 (em m\xEAs curto vale o \xFAltimo dia).");
+  run(db, "insert into fin_cobrancas (nome, valor, dia, forma, ativa, criado_em) values (?, ?, ?, ?, 1, ?)", nome, r25(c2.valor), c2.dia, (c2.forma ?? "pix").slice(0, 20), agora);
+}
+function finSetCobranca(db, id, ativa) {
+  if (!row(db, "select id from fin_cobrancas where id = ?", id)) throw new BrainError("not_found", "Cobran\xE7a n\xE3o encontrada.");
+  run(db, "update fin_cobrancas set ativa = ? where id = ?", ativa ? 1 : 0, id);
+}
+function finRemoverCobranca(db, id) {
+  if (!row(db, "select id from fin_cobrancas where id = ?", id)) throw new BrainError("not_found", "Cobran\xE7a n\xE3o encontrada.");
+  tx(db, () => {
+    run(db, "delete from fin_contas where grupo = ? and pago_em is null", `cob:${id}`);
+    run(db, "delete from fin_cobrancas where id = ?", id);
+  });
+}
+function gerarCobrancas(db, agora) {
+  const hoje = brtDay(agora);
+  let n7 = 0;
+  for (const c2 of finCobrancas(db).filter((x) => x.ativa)) {
+    for (let k = 0; k < 3; k++) {
+      const venc = somaMeses(`${mesDe(hoje)}-${String(c2.dia).padStart(2, "0")}`, k);
+      const jaTem = row(db, "select id from fin_contas where grupo = ? and substr(vencimento, 1, 7) = ?", `cob:${c2.id}`, mesDe(venc));
+      if (jaTem) continue;
+      run(db, "insert into fin_contas (tipo, descricao, contraparte, categoria, vencimento, valor, pago_em, grupo, obs, criado_em) values ('receber', ?, ?, 'Recorr\xEAncia (Mensalidade)', ?, ?, null, ?, ?, ?)", c2.nome, c2.nome, venc, c2.valor, `cob:${c2.id}`, `Cobran\xE7a recorrente (${c2.forma})`, agora);
+      n7++;
+    }
+  }
+  if (n7) conciliar(db);
+  return n7;
+}
+function finAddManual(db, agora, x) {
+  const v = validarExtrato(x, 0);
+  run(db, "insert into fin_extrato (data, descricao, valor, categoria, fonte, hash, conta_id, criado_em) values (?, ?, ?, ?, 'avulso', ?, null, ?)", v.data, v.descricao, v.valor, v.categoria ?? null, `manual:${crypto.randomUUID()}`, agora);
+  conciliar(db);
+}
+function finRemoverManual(db, id) {
+  const e = row(db, "select fonte, conta_id from fin_extrato where id = ?", id);
+  if (!e) throw new BrainError("not_found", "Lan\xE7amento n\xE3o encontrado.");
+  if (e.fonte !== "avulso") throw new BrainError("invalid", "S\xF3 lan\xE7amentos avulsos podem ser removidos aqui; os do extrato v\xEAm do banco.");
+  tx(db, () => {
+    if (e.conta_id) run(db, "update fin_contas set extrato_id = null where id = ?", e.conta_id);
+    run(db, "delete from fin_extrato where id = ?", id);
+  });
+}
+function validarExtrato(x, i) {
+  if (!x || typeof x !== "object") throw new BrainError("invalid", `Extrato linha ${i + 1}: formato inv\xE1lido.`);
+  if (!DATA2.test(String(x.data))) throw new BrainError("invalid", `Extrato linha ${i + 1}: data precisa ser AAAA-MM-DD.`);
+  if (typeof x.valor !== "number" || !Number.isFinite(x.valor) || x.valor === 0) throw new BrainError("invalid", `Extrato linha ${i + 1}: valor inv\xE1lido.`);
+  const d = String(x.descricao ?? "").trim().slice(0, 200);
+  if (!d) throw new BrainError("invalid", `Extrato linha ${i + 1}: falta a descri\xE7\xE3o.`);
+  return { data: x.data, descricao: d, valor: r25(x.valor), categoria: x.categoria ?? null };
+}
+function validarConta(c2, i) {
+  const p = `Conta ${i + 1}`;
+  if (!c2 || typeof c2 !== "object") throw new BrainError("invalid", `${p}: formato inv\xE1lido.`);
+  if (c2.tipo !== "pagar" && c2.tipo !== "receber") throw new BrainError("invalid", `${p}: tipo precisa ser "pagar" ou "receber".`);
+  const desc = String(c2.descricao ?? "").trim().slice(0, 200);
+  if (!desc) throw new BrainError("invalid", `${p}: falta a descri\xE7\xE3o.`);
+  if (!DATA2.test(String(c2.vencimento))) throw new BrainError("invalid", `${p}: vencimento precisa ser AAAA-MM-DD.`);
+  if (c2.pagoEm != null && !DATA2.test(String(c2.pagoEm))) throw new BrainError("invalid", `${p}: data de pagamento precisa ser AAAA-MM-DD.`);
+  if (c2.valor != null && (typeof c2.valor !== "number" || !Number.isFinite(c2.valor) || c2.valor <= 0)) throw new BrainError("invalid", `${p}: o valor \xE9 um n\xFAmero positivo (sem sinal).`);
+  const n7 = c2.recorrenciaMeses ?? 1;
+  if (!Number.isInteger(n7) || n7 < 1 || n7 > 60) throw new BrainError("invalid", `${p}: recorr\xEAncia de 1 a 60 meses.`);
+  return { ...c2, descricao: desc, valor: c2.valor == null ? null : r25(c2.valor), recorrenciaMeses: n7, categoria: categoria(c2.categoria, c2.tipo === "receber") };
+}
+function finAddExtrato(db, agora, itens2, fonte = "manual") {
+  if (!Array.isArray(itens2) || itens2.length === 0) throw new BrainError("invalid", "Nenhum lan\xE7amento para importar.");
+  if (itens2.length > 5e3) throw new BrainError("invalid", "Importe no m\xE1ximo 5.000 lan\xE7amentos por vez.");
+  const ok = itens2.map(validarExtrato);
+  let novos = 0;
+  tx(db, () => {
+    const visto = /* @__PURE__ */ new Map();
+    for (const x of ok) {
+      const base = `${x.data}|${x.valor.toFixed(2)}|${x.descricao.toLowerCase()}`;
+      const n7 = (visto.get(base) ?? 0) + 1;
+      visto.set(base, n7);
+      const hash = `${base}#${n7}`;
+      if (row(db, "select id from fin_extrato where hash = ?", hash)) continue;
+      run(db, "insert into fin_extrato (data, descricao, valor, categoria, fonte, hash, criado_em) values (?, ?, ?, ?, ?, ?, ?)", x.data, x.descricao, x.valor, x.valor > 0 ? categoria(x.categoria, true) : categoria(x.categoria, false), fonte, hash, agora);
+      novos++;
+    }
+  });
+  return { novos, repetidos: ok.length - novos };
+}
+function finAddConta(db, agora, entrada) {
+  const c2 = validarConta(entrada, 0);
+  const n7 = c2.recorrenciaMeses ?? 1;
+  const grupo2 = n7 > 1 ? crypto.randomUUID() : null;
+  let criadas = 0;
+  tx(db, () => {
+    for (let k = 0; k < n7; k++) {
+      const venc = somaMeses(c2.vencimento, k);
+      const dup = row(db, "select id from fin_contas where tipo = ? and descricao = ? and vencimento = ? and coalesce(valor, -1) = coalesce(?, -1)", c2.tipo, c2.descricao, venc, c2.valor ?? null);
+      if (dup) continue;
+      run(db, "insert into fin_contas (tipo, descricao, contraparte, categoria, vencimento, valor, pago_em, grupo, obs, criado_em) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", c2.tipo, c2.descricao, c2.contraparte ?? null, c2.categoria, venc, c2.valor ?? null, k === 0 ? c2.pagoEm ?? null : null, grupo2, c2.obs ?? null, agora);
+      criadas++;
+    }
+  });
+  return { criadas };
+}
+function finNovaVenda(db, agora, v) {
+  const cliente = String(v.cliente ?? "").trim().slice(0, 80);
+  if (!cliente) throw new BrainError("invalid", "Informe o nome do cliente.");
+  if (typeof v.valorMensal !== "number" || !(v.valorMensal > 0 && v.valorMensal <= 1e5)) throw new BrainError("invalid", "O valor da mensalidade \xE9 um n\xFAmero positivo.");
+  if (!DATA2.test(String(v.inicio))) throw new BrainError("invalid", "A data da venda precisa ser AAAA-MM-DD.");
+  const recorrente = v.recorrente !== false;
+  const meses = v.mesesPrevistos ?? 11;
+  if (!Number.isInteger(meses) || meses < 0 || meses > 59) throw new BrainError("invalid", "Meses previstos: de 0 a 59.");
+  const setup = v.taxaSetup ? r25(Number(v.taxaSetup)) : 0;
+  if (setup < 0 || !Number.isFinite(setup)) throw new BrainError("invalid", "A taxa de implementa\xE7\xE3o \xE9 um n\xFAmero positivo.");
+  const valor = r25(v.valorMensal);
+  const parcelas = v.parcelas && v.parcelas.length ? v.parcelas : [{ valor, pagoEm: null, vencimento: v.inicio }];
+  if (parcelas.length > 12) throw new BrainError("invalid", "No m\xE1ximo 12 parcelas no primeiro m\xEAs.");
+  for (const [i, p] of parcelas.entries()) {
+    if (typeof p.valor !== "number" || !(p.valor > 0)) throw new BrainError("invalid", `Parcela ${i + 1}: valor inv\xE1lido.`);
+    if (p.pagoEm != null && p.pagoEm !== "" && !DATA2.test(String(p.pagoEm))) throw new BrainError("invalid", `Parcela ${i + 1}: data de pagamento inv\xE1lida.`);
+    if (p.vencimento != null && p.vencimento !== "" && !DATA2.test(String(p.vencimento))) throw new BrainError("invalid", `Parcela ${i + 1}: vencimento inv\xE1lido.`);
+  }
+  const somaP = r25(parcelas.reduce((t, p) => t + p.valor, 0));
+  if (Math.abs(somaP - valor) > 9e-3) throw new BrainError("invalid", `As parcelas somam R$ ${somaP.toFixed(2)}, mas o valor \xE9 R$ ${valor.toFixed(2)}.`);
+  if (recorrente && row(db, "select 1 as x from subscriptions where source = 'manual' and lower(label) = lower(?) and status = 'active'", cliente)) throw new BrainError("invalid", `J\xE1 existe um cliente "${cliente}" no MRR. Use outro nome ou remova o anterior.`);
+  let contas = 0;
+  tx(db, () => {
+    const ins = (descricao, cat, venc, val, pago, grupo2, obs) => {
+      run(db, "insert into fin_contas (tipo, descricao, contraparte, categoria, vencimento, valor, pago_em, grupo, obs, criado_em) values ('receber', ?, ?, ?, ?, ?, ?, ?, ?, ?)", descricao, cliente, cat, venc, val, pago, grupo2, obs, agora);
+      contas++;
+    };
+    const n7 = parcelas.length;
+    parcelas.forEach((p, i) => {
+      const pago = p.pagoEm ? String(p.pagoEm) : null;
+      const venc = p.vencimento ? String(p.vencimento) : pago ?? v.inicio;
+      ins(n7 > 1 ? `${cliente}: mensalidade 1 (parcela ${i + 1}/${n7})` : `${cliente}: mensalidade 1`, recorrente ? "Recorr\xEAncia (Mensalidade)" : "Outras Receitas", venc, p.valor, pago, null, p.nota ? String(p.nota).slice(0, 200) : null);
+    });
+    if (setup > 0) ins(`${cliente}: implementa\xE7\xE3o`, "Implementa\xE7\xE3o/Setup", v.inicio, setup, v.taxaSetupPaga ? v.inicio : null, null, null);
+    if (recorrente) {
+      const grupo2 = crypto.randomUUID();
+      for (let k = 1; k <= meses; k++) ins(`${cliente}: mensalidade ${k + 1}`, "Recorr\xEAncia (Mensalidade)", somaMeses(v.inicio, k), valor, null, grupo2, null);
+      const id = `manual-${crypto.randomUUID().slice(0, 8)}`;
+      run(db, "insert into subscriptions (source, external_id, label, list_price_brl, effective_price_brl, discount_ends_at, status, origin, updated_at) values ('manual', ?, ?, ?, ?, null, 'active', 'informado', ?)", id, cliente, valor, valor, agora);
+    }
+  });
+  conciliar(db);
+  return { contas, mrr: recorrente };
+}
+function finPagarConta(db, id, pagoEm, valor) {
+  if (!DATA2.test(pagoEm)) throw new BrainError("invalid", "A data precisa ser AAAA-MM-DD.");
+  const c2 = row(db, "select id, valor from fin_contas where id = ?", id);
+  if (!c2) throw new BrainError("not_found", "Conta n\xE3o encontrada.");
+  if (valor !== void 0 && (!Number.isFinite(valor) || valor <= 0)) throw new BrainError("invalid", "O valor \xE9 um n\xFAmero positivo.");
+  run(db, "update fin_contas set pago_em = ?, valor = ? where id = ?", pagoEm, valor !== void 0 ? r25(valor) : c2.valor, id);
+  conciliar(db);
+}
+function finDesfazerPagamento(db, id) {
+  const c2 = row(db, "select extrato_id from fin_contas where id = ?", id);
+  if (!c2) throw new BrainError("not_found", "Conta n\xE3o encontrada.");
+  tx(db, () => {
+    if (c2.extrato_id) run(db, "update fin_extrato set conta_id = null where id = ?", c2.extrato_id);
+    run(db, "update fin_contas set pago_em = null, extrato_id = null where id = ?", id);
+  });
+}
+function finRemoverConta(db, id) {
+  const c2 = row(db, "select extrato_id from fin_contas where id = ?", id);
+  if (!c2) throw new BrainError("not_found", "Conta n\xE3o encontrada.");
+  tx(db, () => {
+    if (c2.extrato_id) run(db, "update fin_extrato set conta_id = null where id = ?", c2.extrato_id);
+    run(db, "delete from fin_contas where id = ?", id);
+  });
+}
+function conciliar(db) {
+  const ext = rows(db, "select id, data, valor from fin_extrato where conta_id is null order by data, id");
+  const contas = rows(db, "select id, tipo, valor, coalesce(pago_em, vencimento) as ref, case when pago_em is null then 0 else 1 end as pago from fin_contas where extrato_id is null and valor is not null");
+  const usadas = /* @__PURE__ */ new Set();
+  let n7 = 0;
+  tx(db, () => {
+    for (const e of ext) {
+      const tipo = e.valor > 0 ? "receber" : "pagar";
+      let melhor = null;
+      let dist = Infinity;
+      for (const c2 of contas) {
+        if (usadas.has(c2.id) || c2.tipo !== tipo || Math.round(c2.valor * 100) !== Math.round(Math.abs(e.valor) * 100)) continue;
+        const d = Math.abs(diaMs(c2.ref) - diaMs(e.data)) / DIA2;
+        if (d <= 7 && d < dist) {
+          melhor = c2;
+          dist = d;
+        }
+      }
+      if (!melhor) continue;
+      usadas.add(melhor.id);
+      run(db, "update fin_contas set extrato_id = ?, pago_em = coalesce(pago_em, ?) where id = ?", e.id, e.data, melhor.id);
+      run(db, "update fin_extrato set conta_id = ? where id = ?", melhor.id, e.id);
+      n7++;
+    }
+  });
+  return n7;
+}
+var IGNORAR = "Ignorar";
+var ignorado = (e) => (e.categoria ?? "").trim().toLowerCase() === "ignorar";
+function finIgnorarExtrato(db, id, ignorar) {
+  const e = row(db, "select categoria, valor from fin_extrato where id = ?", id);
+  if (!e) throw new BrainError("not_found", "Lan\xE7amento n\xE3o encontrado.");
+  run(db, "update fin_extrato set categoria = ? where id = ?", ignorar ? IGNORAR : e.valor > 0 ? "Outras Receitas" : "Outras Despesas", id);
+}
+function finClassificarExtrato(db, id, cat, descricao) {
+  const e = row(db, "select valor from fin_extrato where id = ?", id);
+  if (!e) throw new BrainError("not_found", "Lan\xE7amento n\xE3o encontrado.");
+  const c2 = categoria(cat, e.valor > 0);
+  run(db, "update fin_extrato set categoria = ? where id = ?", c2, id);
+  if (descricao && descricao.trim()) run(db, "update fin_extrato set descricao = ? where id = ?", descricao.trim().slice(0, 200), id);
+}
+var subsDe = (db) => rows(db, "select source, external_id, professional_id, label, list_price_brl, effective_price_brl, discount_ends_at, status from subscriptions");
+var nomesStripe = (db) => {
+  const m = {};
+  for (const x of faturasStripe(db)) if (x.cliente_id) m[x.cliente_id] = x.nome;
+  return m;
+};
+function movimentosFin(ext, contas) {
+  const entradas = ext.filter((e) => e.valor > 0 && !ignorado(e)).map((e) => ({ data: e.data, valor: e.valor, cat: categoria(e.categoria, true), desc: e.descricao, origem: "Extrato Inter", ref: `extrato:${e.id}`, conciliado: e.conta_id !== null }));
+  const despesas = [
+    ...contas.filter((c2) => c2.tipo === "pagar" && c2.pago_em && c2.valor).map((c2) => ({ data: c2.pago_em, valor: c2.valor, cat: categoria(c2.categoria, false), desc: c2.descricao, origem: c2.extrato_id === null ? "Conta paga (fora do Inter)" : "Conta paga", ref: `conta:${c2.id}`, conciliado: c2.extrato_id !== null })),
+    ...ext.filter((e) => e.valor < 0 && e.conta_id === null && !ignorado(e)).map((e) => ({ data: e.data, valor: -e.valor, cat: categoria(e.categoria, false), desc: e.descricao, origem: "Extrato Inter (sem conta)", ref: `extrato:${e.id}`, conciliado: false }))
+  ];
+  for (const c2 of contas)
+    if (c2.tipo === "receber" && c2.pago_em && c2.valor && c2.extrato_id === null)
+      entradas.push({ data: c2.pago_em, valor: c2.valor, cat: categoria(c2.categoria, true), desc: c2.descricao, origem: "Recebido fora do Inter", ref: `conta:${c2.id}`, conciliado: false });
+  return { entradas, despesas };
+}
+function movimentosCompetencia(ext, contas, hoje, faturas = [], subs = [], nomes = {}) {
+  const sit = (c2) => c2.pago_em ? "pago" : c2.vencimento < hoje ? "atrasado" : "a vencer";
+  const entradas = [
+    ...contas.filter((c2) => c2.tipo === "receber" && c2.valor && !(faturas.length && /stripe/i.test(c2.descricao)) && !(mesDe(c2.vencimento) === mesDe(hoje) && categoria(c2.categoria, true) === "Recorr\xEAncia (Mensalidade)")).map((c2) => ({ data: c2.vencimento, valor: c2.valor, cat: categoria(c2.categoria, true), desc: c2.descricao, origem: c2.grupo ? "Recorr\xEAncia / venda" : "Conta a receber", ref: `conta:${c2.id}`, conciliado: c2.extrato_id !== null, situacao: sit(c2) })),
+    // Mês corrente: a receita recorrente é o que está vendido e ativo (o valor de cada assinatura), pago ou não, parcelado ou não.
+    ...subs.filter(isActive).map((s2) => ({ data: `${mesDe(hoje)}-01`, valor: s2.effective_price_brl, cat: "Recorr\xEAncia (Mensalidade)", desc: nomes[s2.label ?? ""] ?? s2.label ?? s2.external_id, origem: `Assinatura ativa (${s2.source})`, ref: `sub:${s2.source}:${s2.external_id}`, conciliado: true, situacao: "vendido" })),
+    ...faturas.filter((x) => mesDe(x.data) !== mesDe(hoje)).map((x) => ({ data: x.data, valor: x.valor, cat: "Recorr\xEAncia (Mensalidade)", desc: `${x.nome} (Stripe)`, origem: "Fatura paga no Stripe", ref: `stripe:${x.id}`, conciliado: true, situacao: "pago" })),
+    ...ext.filter((e) => e.valor > 0 && e.fonte === "avulso" && e.conta_id === null && !ignorado(e)).map((e) => ({ data: e.data, valor: e.valor, cat: categoria(e.categoria, true), desc: e.descricao, origem: "Lan\xE7amento avulso", ref: `extrato:${e.id}`, conciliado: true, situacao: "avulso" }))
+  ];
+  const despesas = [
+    ...contas.filter((c2) => c2.tipo === "pagar" && c2.valor).map((c2) => ({ data: c2.vencimento, valor: c2.valor, cat: categoria(c2.categoria, false), desc: c2.descricao, origem: c2.grupo ? "Recorr\xEAncia" : "Conta a pagar", ref: `conta:${c2.id}`, conciliado: c2.extrato_id !== null, situacao: sit(c2) })),
+    ...ext.filter((e) => e.valor < 0 && e.conta_id === null && !ignorado(e)).map((e) => ({ data: e.data, valor: -e.valor, cat: categoria(e.categoria, false), desc: e.descricao, origem: e.fonte === "avulso" ? "Lan\xE7amento avulso" : "Extrato Inter (sem conta)", ref: `extrato:${e.id}`, conciliado: false, situacao: "extrato" }))
+  ];
+  return { entradas, despesas };
+}
+function finDetalhe(db, agora, linha, mes2, base = "competencia") {
+  const ext = rows(db, "select id, data, descricao, valor, categoria, conta_id, fonte from fin_extrato order by data, id");
+  const contas = rows(db, "select id, tipo, descricao, contraparte, categoria, vencimento, valor, pago_em, extrato_id, grupo, obs from fin_contas order by vencimento, id");
+  const { entradas, despesas } = base === "caixa" ? movimentosFin(ext, contas) : movimentosCompetencia(ext, contas, brtDay(agora), faturasStripe(db), subsDe(db), nomesStripe(db));
+  const limpo = linha.replace(/^\(-\)\s*/, "");
+  const lista2 = mes2.split(",").filter(Boolean);
+  const noMes = (l) => l.filter((m) => lista2.includes(mesDe(m.data)));
+  let itens2;
+  let lado;
+  if (limpo === "Receita bruta") {
+    itens2 = noMes(entradas);
+    lado = "entrada";
+  } else if (limpo === "Receita l\xEDquida") {
+    itens2 = [...noMes(entradas), ...noMes(despesas).filter((m) => m.cat === "Impostos e Taxas").map((m) => ({ ...m, valor: -m.valor }))];
+    lado = "mista";
+  } else if (limpo === "Despesas") {
+    itens2 = noMes(despesas);
+    lado = "saida";
+  } else if (limpo === "Saldo Inter") {
+    itens2 = ext.map((e) => ({ data: e.data, valor: e.valor, cat: e.categoria ?? "", desc: e.descricao, origem: "Extrato Inter", ref: `extrato:${e.id}`, conciliado: e.conta_id !== null }));
+    lado = "mista";
+  } else if (limpo === "Fora do Inter") {
+    itens2 = contas.filter((c2) => c2.tipo === "pagar" && c2.pago_em && c2.valor && c2.extrato_id === null).map((c2) => ({ data: c2.pago_em, valor: c2.valor, cat: categoria(c2.categoria, false), desc: c2.descricao, origem: "Pago fora do Inter", ref: `conta:${c2.id}`, conciliado: false }));
+    lado = "saida";
+  } else if (limpo === "Resultado") {
+    itens2 = [...noMes(entradas), ...noMes(despesas).map((m) => ({ ...m, valor: -m.valor }))];
+    lado = "mista";
+  } else if (CATEGORIAS_RECEITA.includes(limpo)) {
+    itens2 = noMes(entradas).filter((m) => m.cat === limpo);
+    lado = "entrada";
+  } else {
+    itens2 = noMes(despesas).filter((m) => m.cat === limpo);
+    lado = "saida";
+  }
+  itens2.sort((a, b) => a.data < b.data ? 1 : -1);
+  return { linha, mes: mes2, base, lado, total: r25(itens2.reduce((s2, m) => s2 + m.valor, 0)), itens: itens2 };
+}
+function finPainel(db, agora) {
+  const hoje = brtDay(agora);
+  const mesRef = mesDe(hoje);
+  gerarCobrancas(db, agora);
+  const ext = rows(db, "select id, data, descricao, valor, categoria, conta_id, fonte from fin_extrato order by data, id");
+  const contas = rows(db, "select id, tipo, descricao, contraparte, categoria, vencimento, valor, pago_em, extrato_id, grupo, obs from fin_contas order by vencimento, id");
+  const cfg = finConfig(db);
+  const view = (c2) => ({
+    id: c2.id,
+    tipo: c2.tipo,
+    descricao: c2.descricao,
+    contraparte: c2.contraparte,
+    categoria: c2.categoria,
+    vencimento: c2.vencimento,
+    valor: c2.valor,
+    pagoEm: c2.pago_em,
+    foraDoInter: c2.pago_em !== null && c2.extrato_id === null,
+    status: c2.pago_em ? "pago" : c2.vencimento < hoje ? "atrasado" : "pendente",
+    recorrente: c2.grupo !== null,
+    cobranca: c2.grupo !== null && c2.grupo.startsWith("cob:"),
+    obs: c2.obs
+  });
+  const saldoInter = r25(ext.reduce((s2, e) => s2 + e.valor, 0));
+  const ultimo = ext.length ? ext[ext.length - 1].data : null;
+  const { entradas, despesas } = movimentosFin(ext, contas);
+  const comp = movimentosCompetencia(ext, contas, hoje, faturasStripe(db), subsDe(db), nomesStripe(db));
+  const meses = (n7) => {
+    const out = [];
+    for (let i = n7 - 1; i >= 0; i--) out.push(mesDe(somaMeses(`${mesRef}-01`, -i)));
+    return out;
+  };
+  const soma3 = (l, mes2, cat) => r25(l.filter((m) => mesDe(m.data) === mes2 && (!cat || m.cat === cat)).reduce((s2, m) => s2 + m.valor, 0));
+  const serie = meses(6).map((m) => ({ mes: m, entradas: soma3(entradas, m), saidas: soma3(despesas, m), resultado: r25(soma3(entradas, m) - soma3(despesas, m)) }));
+  const atual = serie[serie.length - 1];
+  const mDre = meses(12);
+  const linha = (label, tipo, f) => ({ label, tipo, valores: mDre.map(f) });
+  const recBruta = (m) => soma3(comp.entradas, m);
+  const imp = (m) => soma3(comp.despesas, m, "Impostos e Taxas");
+  const dre = {
+    meses: mDre.map(nomeMes),
+    linhas: [
+      ...CATEGORIAS_RECEITA.map((c2) => linha(c2, "receita", (m) => soma3(comp.entradas, m, c2))),
+      linha("Receita bruta", "total", recBruta),
+      linha("(-) Impostos e Taxas", "despesa", imp),
+      linha("Receita l\xEDquida", "total", (m) => r25(recBruta(m) - imp(m))),
+      ...CATEGORIAS_DESPESA.filter((c2) => c2 !== "Impostos e Taxas").map((c2) => linha(`(-) ${c2}`, "despesa", (m) => soma3(comp.despesas, m, c2))),
+      linha("Resultado", "total", (m) => r25(recBruta(m) - soma3(comp.despesas, m)))
+    ]
+  };
+  const fechados = meses(4).slice(0, 3).filter((m) => soma3(despesas, m) > 0 || soma3(entradas, m) > 0);
+  const despesaMedia = fechados.length ? r25(fechados.reduce((s2, m) => s2 + soma3(despesas, m), 0) / fechados.length) : 0;
+  const mesesDeCaixa = despesaMedia > 0 ? Math.round(saldoInter / despesaMedia * 10) / 10 : null;
+  const subs = rows(db, "select source, external_id, professional_id, label, list_price_brl, effective_price_brl, discount_ends_at, status from subscriptions");
+  const { total: mrr } = mrrBySource(subs);
+  const ativos = subs.filter(isActive).length;
+  const pendentes = contas.filter((c2) => !c2.pago_em).map(view);
+  const aPagar = pendentes.filter((c2) => c2.tipo === "pagar");
+  const aReceber = pendentes.filter((c2) => c2.tipo === "receber");
+  const em30 = brtDay(agora + 30 * DIA2);
+  const soma30 = (l) => r25(l.filter((c2) => c2.vencimento <= em30).reduce((s2, c2) => s2 + (c2.valor ?? 0), 0));
+  const foraMes = contas.filter((c2) => c2.tipo === "pagar" && c2.pago_em && c2.extrato_id === null && mesDe(c2.pago_em) === mesRef).reduce((s2, c2) => s2 + (c2.valor ?? 0), 0);
+  const foraTotal = contas.filter((c2) => c2.tipo === "pagar" && c2.pago_em && c2.extrato_id === null).reduce((s2, c2) => s2 + (c2.valor ?? 0), 0);
+  const alertas = [];
+  const brl6 = (n7) => n7.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const atrasPagar = aPagar.filter((c2) => c2.status === "atrasado");
+  if (atrasPagar.length) alertas.push({ id: "pagar-atrasado", tom: "critico", titulo: `${atrasPagar.length} conta${atrasPagar.length > 1 ? "s" : ""} a pagar vencida${atrasPagar.length > 1 ? "s" : ""}`, detalhe: `${brl6(atrasPagar.reduce((s2, c2) => s2 + (c2.valor ?? 0), 0))} em aberto: ${atrasPagar.slice(0, 3).map((c2) => c2.descricao).join(", ")}.` });
+  const em7 = brtDay(agora + 7 * DIA2);
+  const prox7 = aPagar.filter((c2) => c2.status === "pendente" && c2.vencimento <= em7);
+  if (prox7.length) alertas.push({ id: "pagar-7d", tom: "atencao", titulo: `${prox7.length} conta${prox7.length > 1 ? "s" : ""} vence${prox7.length > 1 ? "m" : ""} em 7 dias`, detalhe: `${brl6(prox7.reduce((s2, c2) => s2 + (c2.valor ?? 0), 0))}: ${prox7.slice(0, 3).map((c2) => `${c2.descricao} (${c2.vencimento.slice(8)}/${c2.vencimento.slice(5, 7)})`).join(", ")}.` });
+  const atrasReceber = aReceber.filter((c2) => c2.status === "atrasado");
+  if (atrasReceber.length) alertas.push({ id: "receber-atrasado", tom: "atencao", titulo: `${atrasReceber.length} recebimento${atrasReceber.length > 1 ? "s" : ""} atrasado${atrasReceber.length > 1 ? "s" : ""}`, detalhe: `${atrasReceber.slice(0, 3).map((c2) => c2.descricao).join(", ")}. Se j\xE1 caiu no Inter, importe o extrato para conciliar.` });
+  const mesAnt = mesDe(somaMeses(`${mesRef}-01`, -1));
+  const guiaPaga = contas.some((c2) => c2.tipo === "pagar" && c2.categoria === "Impostos e Taxas" && c2.pago_em && mesDe(c2.pago_em) === mesRef);
+  const recAnt = soma3(entradas, mesAnt);
+  if (!guiaPaga && recAnt > 0) {
+    const dia6 = Number(hoje.slice(8));
+    alertas.push({ id: "guia-simples", tom: dia6 > 20 ? "critico" : "atencao", titulo: dia6 > 20 ? "Guia do Simples sem pagamento lan\xE7ado" : `Guia do Simples vence dia 20 (${20 - dia6 >= 0 ? `faltam ${20 - dia6} dias` : "hoje"})`, detalhe: `Referente a ${nomeMes(mesAnt)}. Estimativa ${brl6(r25(recAnt * cfg.aliquotaImpostos))} (${Math.round(cfg.aliquotaImpostos * 100)}% de ${brl6(recAnt)}); o valor real sai do PGDAS.` });
+  }
+  if (mesesDeCaixa !== null && mesesDeCaixa < 3) alertas.push({ id: "caixa-baixo", tom: mesesDeCaixa < 1.5 ? "critico" : "atencao", titulo: `Caixa cobre ${mesesDeCaixa.toLocaleString("pt-BR")} ${mesesDeCaixa === 1 ? "m\xEAs" : "meses"} de despesa`, detalhe: `Saldo do Inter ${brl6(saldoInter)} contra despesa m\xE9dia de ${brl6(despesaMedia)} por m\xEAs.` });
+  if (foraMes > 0) alertas.push({ id: "fora-inter", tom: "info", titulo: `${brl6(r25(foraMes))} pagos fora do Inter neste m\xEAs`, detalhe: "Despesa paga no cart\xE3o ou do bolso. Entra no resultado, mas n\xE3o mexe no saldo do Inter: acompanhe o que voc\xEA precisa repor." });
+  if (ultimo && (agora - diaMs(ultimo)) / DIA2 > 7) alertas.push({ id: "extrato-velho", tom: "info", titulo: "Extrato do Inter desatualizado", detalhe: `O \xFAltimo lan\xE7amento \xE9 de ${ultimo.slice(8)}/${ultimo.slice(5, 7)}. Importe o extrato recente para o saldo e a concilia\xE7\xE3o refletirem o banco.` });
+  const fechadosSemImposto = meses(4).slice(0, 3).filter((m) => soma3(despesas, m) > 0);
+  const custoAuto = fechadosSemImposto.length ? r25(fechadosSemImposto.reduce((t, m) => t + soma3(despesas, m) - soma3(despesas, m, "Impostos e Taxas"), 0) / fechadosSemImposto.length) : 0;
+  const premissas = finPremissas(db, custoAuto);
+  const metaPol = row(db, "select value from policies where key = 'mrr_goal'");
+  let meta = { valor: 1200, data: "31/12/2026" };
+  try {
+    const j2 = metaPol ? JSON.parse(metaPol.value) : null;
+    if (j2 && typeof j2.value === "number" && j2.value > 0) meta = { valor: j2.value, data: j2.date ?? meta.data };
+  } catch {
+  }
+  const projecao = projetar(r25(mrr), saldoInter, mesRef, premissas, meta.valor);
+  const hist = rows(db, "select day, mrr_brl from mrr_daily order by day");
+  const porDia = /* @__PURE__ */ new Map();
+  for (const h of hist) porDia.set(h.day, (porDia.get(h.day) ?? 0) + h.mrr_brl);
+  const mrrSerie = [...porDia.entries()].map(([day, total]) => ({ day, total: r25(total) }));
+  const tres = meses(4).slice(0, 3);
+  const gastoMkt = tres.reduce((t, m) => t + soma3(despesas, m, "Marketing e Vendas"), 0);
+  const ind = indicadores({ mrr, clientes: ativos, mrrSerie, hoje, entradasMes: atual.entradas, resultadoMes: atual.resultado, churn: premissas.churn, meta, gastoMarketing3m: gastoMkt, clientesNovos3m: null });
+  const desde = brtDay(agora - 90 * DIA2);
+  let acc = 0;
+  const saldoPorDia = /* @__PURE__ */ new Map();
+  for (const e of ext) {
+    acc += e.valor;
+    saldoPorDia.set(e.data, r25(acc));
+  }
+  const saldoSerie = [];
+  let ult = 0;
+  for (let t = Date.parse(`${desde}T12:00:00Z`), fim = Date.parse(`${hoje}T12:00:00Z`); t <= fim; t += DIA2) {
+    const d = new Date(t).toISOString().slice(0, 10);
+    if (d < (ext[0]?.data ?? "9999")) continue;
+    ult = saldoPorDia.get(d) ?? ult;
+    if (!saldoPorDia.has(d) && saldoSerie.length === 0) ult = [...saldoPorDia.entries()].filter(([k]) => k < d).map(([, v]) => v).pop() ?? 0;
+    saldoSerie.push({ data: d, saldo: ult });
+  }
+  const despesasPorCategoria = CATEGORIAS_DESPESA.map((c2) => ({ categoria: c2, mes: soma3(despesas, mesRef, c2), tresMeses: r25(tres.reduce((t, m) => t + soma3(despesas, m, c2), 0) / 3) })).filter((x) => x.mes > 0 || x.tresMeses > 0).sort((a, b) => b.mes - a.mes || b.tresMeses - a.tresMeses);
+  const fluxo = (() => {
+    const ini = brtDay(agora - 30 * DIA2);
+    const fim = brtDay(agora + 150 * DIA2);
+    const mov = /* @__PURE__ */ new Map();
+    const slot = (d) => {
+      let m = mov.get(d);
+      if (!m) {
+        m = { e: 0, s: 0, itens: [] };
+        mov.set(d, m);
+      }
+      return m;
+    };
+    for (const e of ext) if (e.data >= ini && e.data <= hoje && !ignorado(e)) {
+      const m = slot(e.data);
+      if (e.valor >= 0) m.e += e.valor;
+      else m.s += -e.valor;
+      m.itens.push({ descricao: e.descricao, valor: e.valor, data: e.data, previsto: false });
+    }
+    for (const c2 of contas) {
+      if (c2.pago_em || !c2.valor) continue;
+      const d = c2.vencimento < hoje ? hoje : c2.vencimento;
+      if (d > fim) continue;
+      const m = slot(d);
+      if (c2.tipo === "receber") m.e += c2.valor;
+      else m.s += c2.valor;
+      m.itens.push({ descricao: `${c2.descricao}${c2.vencimento < hoje ? " (atrasada)" : ""}`, valor: c2.tipo === "receber" ? c2.valor : -c2.valor, data: d, previsto: true });
+    }
+    let saldo = r25(ext.filter((e) => e.data < ini && !ignorado(e)).reduce((t, e) => t + e.valor, 0));
+    const dias2 = [];
+    for (let t = Date.parse(`${ini}T12:00:00Z`), f = Date.parse(`${fim}T12:00:00Z`); t <= f; t += DIA2) {
+      const d = new Date(t).toISOString().slice(0, 10);
+      const m = mov.get(d);
+      saldo = r25(saldo + (m ? m.e - m.s : 0));
+      dias2.push({ data: d, entradas: r25(m?.e ?? 0), saidas: r25(m?.s ?? 0), saldo, projetado: d > hoje, itens: m ? m.itens.slice(0, 60) : [] });
+    }
+    const fut = dias2.filter((x) => x.data >= hoje);
+    const menor = fut.length ? fut.reduce((a, b) => b.saldo < a.saldo ? b : a) : null;
+    return {
+      dias: dias2,
+      saldoHoje: saldoInter,
+      menorSaldo: menor ? { data: menor.data, valor: menor.saldo } : null,
+      negativoEm: fut.find((x) => x.saldo < 0)?.data ?? null,
+      notas: [
+        "O passado vem do extrato do Inter; o futuro soma o saldo com as contas a pagar e a receber em aberto, no dia do vencimento. Atrasadas entram hoje.",
+        "Mensalidades do Stripe e clientes sem cobran\xE7a cadastrada n\xE3o entram no futuro: cadastre a cobran\xE7a recorrente para aparecerem.",
+        "A guia do Simples s\xF3 entra depois de lan\xE7ada como conta a pagar."
+      ]
+    };
+  })();
+  if (fluxo.negativoEm) alertas.unshift({ id: "caixa-negativo", tom: "critico", titulo: `Caixa fica negativo em ${fluxo.negativoEm.slice(8)}/${fluxo.negativoEm.slice(5, 7)}`, detalhe: `Com as contas em aberto, o saldo do Inter cai a ${brl6(fluxo.menorSaldo?.valor ?? 0)}. Veja a aba Fluxo de caixa.` });
+  return {
+    agora,
+    hoje,
+    mesRef,
+    vazio: ext.length === 0 && contas.length === 0,
+    kpis: {
+      saldoInter,
+      ultimoLancamento: ultimo,
+      entradasMes: atual.entradas,
+      saidasMes: atual.saidas,
+      resultadoMes: atual.resultado,
+      mrr: r25(mrr),
+      clientesAtivos: ativos,
+      ticketMedio: ativos ? r25(mrr / ativos) : null,
+      mesesDeCaixa,
+      despesaMediaMensal: despesaMedia,
+      pagoForaDoInterMes: r25(foraMes),
+      pagoForaDoInterTotal: r25(foraTotal),
+      aPagar30d: soma30(aPagar),
+      aReceber30d: soma30(aReceber)
+    },
+    serie,
+    dre,
+    aPagar,
+    aReceber,
+    pagasRecentes: contas.filter((c2) => c2.pago_em).map(view).sort((a, b) => String(b.pagoEm).localeCompare(String(a.pagoEm))).slice(0, 12),
+    extratoRecente: [...ext].reverse().slice(0, 15).map((e) => ({ id: e.id, data: e.data, descricao: e.descricao, valor: e.valor, categoria: e.categoria, conciliado: e.conta_id !== null, manual: e.fonte === "avulso" })),
+    lancamentosManuais: ext.filter((e) => e.fonte === "avulso").reverse().slice(0, 15).map((e) => ({ id: e.id, data: e.data, descricao: e.descricao, valor: e.valor, categoria: e.categoria, conciliado: e.conta_id !== null, manual: true })),
+    // Só saídas: entrada sem conta é normal (mensalidade que não tem conta a receber cadastrada).
+    semConciliar: ext.filter((e) => e.valor < 0 && e.conta_id === null && !ignorado(e)).length,
+    alertas,
+    config: cfg,
+    fluxo,
+    premissas,
+    cobrancas: finCobrancas(db),
+    saldoSerie,
+    despesasPorCategoria,
+    projecao,
+    indicadores: ind,
+    categoriasDespesa: CATEGORIAS_DESPESA,
+    categoriasReceita: CATEGORIAS_RECEITA
+  };
+}
+
+// packages/core/src/fin-aquisicao.ts
+var r26 = (n7) => Math.round(n7 * 100) / 100;
+var r13 = (n7) => Math.round(n7 * 10) / 10;
+var DIA3 = 864e5;
+var AMOSTRA_MINIMA = 5;
+var CANAIS = ["webinar", "an\xFAncio", "indica\xE7\xE3o", "evento", "conte\xFAdo org\xE2nico", "outbound", "parceria", "outro"];
+var mesesDesde = (inicio, hoje) => (Number(hoje.slice(0, 4)) - Number(inicio.slice(0, 4))) * 12 + (Number(hoje.slice(5, 7)) - Number(inicio.slice(5, 7))) + 1;
+var dia4 = (v, nome) => {
+  const s2 = String(v ?? "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s2) || Number.isNaN(Date.parse(`${s2}T12:00:00Z`))) throw new BrainError("invalid", `${nome}: use uma data v\xE1lida (AAAA-MM-DD).`);
+  return s2;
+};
+var texto2 = (v, nome, max = 120) => {
+  const s2 = String(v ?? "").trim().slice(0, max);
+  if (!s2) throw new BrainError("invalid", `Falta ${nome}.`);
+  return s2;
+};
+function salvarCampanha(brain2, c2) {
+  const nome = texto2(c2.nome, "o nome da campanha");
+  const canal = texto2(c2.canal, "o canal", 40);
+  const data = dia4(c2.data, "Data");
+  const gasto = Number(c2.gasto);
+  if (!Number.isFinite(gasto) || gasto < 0 || gasto > 1e7) throw new BrainError("invalid", "O gasto precisa ser um valor de 0 para cima.");
+  const obs = c2.obs ? String(c2.obs).trim().slice(0, 400) : null;
+  if (c2.id !== void 0 && c2.id !== null) {
+    const id2 = Number(c2.id);
+    if (!row(brain2.db, "select id from fin_campanhas where id = ?", id2)) throw new BrainError("not_found", "Campanha n\xE3o encontrada.");
+    run(brain2.db, "update fin_campanhas set nome = ?, canal = ?, data = ?, gasto = ?, obs = ? where id = ?", nome, canal, data, gasto, obs, id2);
+    brain2.audit("voce", "fin_campanha_editada", nome);
+    return id2;
+  }
+  run(brain2.db, "insert into fin_campanhas (nome, canal, data, gasto, obs, criado_em) values (?, ?, ?, ?, ?, ?)", nome, canal, data, gasto, obs, brain2.clock());
+  const id = row(brain2.db, "select max(id) as id from fin_campanhas").id;
+  brain2.audit("voce", "fin_campanha_criada", nome);
+  return id;
+}
+function removerCampanha(brain2, id) {
+  const c2 = row(brain2.db, "select nome from fin_campanhas where id = ?", id);
+  if (!c2) throw new BrainError("not_found", "Campanha n\xE3o encontrada.");
+  run(brain2.db, "delete from fin_origem where campanha_id = ?", id);
+  run(brain2.db, "delete from fin_campanhas where id = ?", id);
+  brain2.audit("voce", "fin_campanha_removida", c2.nome);
+}
+function vincular(brain2, v) {
+  const chave4 = texto2(v.assinatura, "a assinatura", 200);
+  if (v.campanhaId === null || v.campanhaId === void 0 || v.campanhaId === "") {
+    run(brain2.db, "delete from fin_origem where assinatura = ?", chave4);
+    brain2.audit("voce", "fin_origem_removida", chave4);
+    return;
+  }
+  const sub2 = subsDe(brain2.db).find((s2) => `${s2.source}:${s2.external_id}` === chave4);
+  if (!sub2) throw new BrainError("not_found", "Assinatura n\xE3o encontrada.");
+  const camp = row(brain2.db, "select id, data, nome from fin_campanhas where id = ?", Number(v.campanhaId));
+  if (!camp) throw new BrainError("not_found", "Campanha n\xE3o encontrada.");
+  const padrao = texto2(v.padrao ?? String(sub2.label ?? "").split(/\s+/)[0], "o trecho do nome nos pagamentos", 60);
+  const inicio = v.inicio ? dia4(v.inicio, "In\xEDcio") : camp.data;
+  run(brain2.db, "insert or replace into fin_origem (assinatura, campanha_id, padrao, inicio) values (?, ?, ?, ?)", chave4, camp.id, padrao, inicio);
+  brain2.audit("voce", "fin_origem_ligada", `${sub2.label ?? chave4} \u2192 ${camp.nome}`);
+}
+var tem = (desc, padrao) => desc.toLowerCase().includes(padrao.toLowerCase());
+function aquisicaoPainel(brain2) {
+  const db = brain2.db;
+  const agora = brain2.clock();
+  const hoje = brtDay(agora);
+  const fin = finPainel(db, agora);
+  const subs = subsDe(db);
+  const ativas = subs.filter(isActive);
+  const ext = rows(db, "select id, data, descricao, valor, categoria from fin_extrato where valor > 0 order by data, id").filter((e) => !ignorado(e));
+  const faturas = faturasStripe(db);
+  const corte = agora - 90 * DIA3;
+  const cancelados = rows(db, "select status, updated_at from subscriptions").filter((s2) => !isActive({ status: s2.status }) && s2.updated_at >= corte).length;
+  const baseInicial = ativas.length + cancelados;
+  const churnMedido = baseInicial > 0 && cancelados > 0 ? r13(cancelados / baseInicial / 3 * 1e3) / 10 : 0;
+  const churnPremissa = fin.premissas.churn;
+  const churnUsado = churnMedido > 0 ? churnMedido / 100 : churnPremissa;
+  const campanhas = rows(db, "select id, nome, canal, data, gasto, obs from fin_campanhas order by data desc, id desc");
+  const vinc = rows(db, "select assinatura, campanha_id, padrao, inicio from fin_origem");
+  const ticketGeral = ativas.length ? r26(ativas.reduce((t, s2) => t + s2.effective_price_brl, 0) / ativas.length) : null;
+  const clienteDe = (v) => {
+    const sub2 = subs.find((s2) => `${s2.source}:${s2.external_id}` === v.assinatura);
+    const pagamentos = [
+      ...ext.filter((e) => e.data >= v.inicio && tem(e.descricao, v.padrao) && !/stripe/i.test(e.descricao)).map((e) => ({ data: e.data, valor: e.valor, origem: "Extrato Inter", descricao: e.descricao })),
+      ...faturas.filter((f) => f.data >= v.inicio && tem(f.nome, v.padrao)).map((f) => ({ data: f.data, valor: f.valor, origem: "Stripe", descricao: f.nome }))
+    ].sort((a, b) => a.data < b.data ? -1 : 1);
+    const receita2 = r26(pagamentos.reduce((t, p) => t + p.valor, 0));
+    const ticket = sub2 ? sub2.effective_price_brl : null;
+    const ativa = sub2 ? isActive(sub2) : false;
+    return {
+      assinatura: v.assinatura,
+      nome: sub2?.label ?? v.assinatura,
+      ativa,
+      ticket,
+      padrao: v.padrao,
+      inicio: v.inicio,
+      mesesDesdeInicio: mesesDesde(v.inicio, hoje),
+      pagamentos,
+      receitaRealizada: receita2,
+      ltvProjetado: ticket !== null && churnUsado > 0 ? r26(ticket / churnUsado) : null
+    };
+  };
+  const porCampanha = campanhas.map((c2) => {
+    const clientes2 = vinc.filter((v) => v.campanha_id === c2.id).map(clienteDe);
+    const receita2 = r26(clientes2.reduce((t, x) => t + x.receitaRealizada, 0));
+    const mrrGerado = r26(clientes2.filter((x) => x.ativa).reduce((t, x) => t + (x.ticket ?? 0), 0));
+    const n7 = clientes2.length;
+    const cac = n7 > 0 ? r26(c2.gasto / n7) : null;
+    const ticket = n7 > 0 ? r26(clientes2.reduce((t, x) => t + (x.ticket ?? 0), 0) / n7) : null;
+    const ltvProj = ticket !== null && churnUsado > 0 ? r26(ticket / churnUsado) : null;
+    return {
+      ...c2,
+      clientes: n7,
+      clientesAtivos: clientes2.filter((x) => x.ativa).length,
+      mrrGerado,
+      receitaRealizada: receita2,
+      cac,
+      resultado: r26(receita2 - c2.gasto),
+      roiPct: c2.gasto > 0 ? r13((receita2 - c2.gasto) / c2.gasto * 100) : null,
+      roiProjetadoPct: c2.gasto > 0 && ltvProj !== null && n7 > 0 ? r13((ltvProj * n7 - c2.gasto) / c2.gasto * 100) : null,
+      paybackMeses: cac !== null && ticket ? r13(cac / ticket) : null,
+      ltvProjetadoPorCliente: ltvProj,
+      amostraPequena: n7 < AMOSTRA_MINIMA,
+      lista: clientes2
+    };
+  });
+  const gastoTotal = r26(porCampanha.reduce((t, c2) => t + c2.gasto, 0));
+  const clientesLigados = porCampanha.reduce((t, c2) => t + c2.clientes, 0);
+  const receitaLigada = r26(porCampanha.reduce((t, c2) => t + c2.receitaRealizada, 0));
+  const cacGeral = clientesLigados > 0 && gastoTotal > 0 ? r26(gastoTotal / clientesLigados) : null;
+  const ltvGeral = ticketGeral !== null && churnUsado > 0 ? r26(ticketGeral / churnUsado) : null;
+  const fechados = fin.serie.slice(-4, -1).filter((m) => m.entradas > 0 || m.saidas > 0);
+  const media2 = (f) => fechados.length ? r26(fechados.reduce((t, m) => t + f(m), 0) / fechados.length) : null;
+  const burnBruto = media2((m) => m.saidas);
+  const entradaMedia = media2((m) => m.entradas);
+  const burnLiquido = burnBruto !== null && entradaMedia !== null ? r26(burnBruto - entradaMedia) : null;
+  const saldo = fin.kpis.saldoInter;
+  const runway = burnLiquido !== null && burnLiquido > 0 ? r13(saldo / burnLiquido) : null;
+  const custoMensal = fin.premissas.custoMensal ?? fin.premissas.custoMensalAuto;
+  const aliquota = fin.config.aliquotaImpostos;
+  const mrrEquilibrio = custoMensal > 0 ? r26(custoMensal / (1 - aliquota)) : null;
+  const notas = [];
+  if (churnMedido === 0) notas.push(`Nenhum cancelamento nos \xFAltimos 90 dias: o LTV usa o churn das premissas (${r13(churnPremissa * 100)}% ao m\xEAs), n\xE3o um churn medido.`);
+  else notas.push(`Churn medido: ${cancelados} cancelamento(s) em 90 dias sobre ${baseInicial} assinatura(s), ${r13(churnMedido)}% ao m\xEAs.`);
+  if (clientesLigados && clientesLigados < AMOSTRA_MINIMA) notas.push(`S\xF3 ${clientesLigados} cliente(s) ligado(s) a campanhas: CAC, ROI e LTV por campanha ainda s\xE3o anedota. Contam como indicador a partir de ${AMOSTRA_MINIMA} clientes por campanha.`);
+  if (!campanhas.length) notas.push("Cadastre uma campanha (webinar, an\xFAncio, evento) e ligue os clientes que vieram dela para calcular CAC e ROI.");
+  notas.push("O gasto da campanha \xE9 informado aqui e n\xE3o \xE9 lan\xE7ado no caixa, para n\xE3o contar duas vezes. Se ele j\xE1 passou pelo extrato, ele j\xE1 est\xE1 na despesa de Marketing e Vendas.");
+  notas.push("Receita realizada = pagamentos do cliente no extrato do Inter e no Stripe desde o in\xEDcio, achados pelo trecho do nome informado.");
+  if (burnLiquido !== null && burnLiquido <= 0) notas.push("O caixa dos \xFAltimos meses fechados \xE9 positivo: n\xE3o h\xE1 burn l\xEDquido, ent\xE3o n\xE3o h\xE1 runway a calcular.");
+  return {
+    hoje,
+    campanhas: porCampanha,
+    canais: CANAIS,
+    semVinculo: ativas.filter((s2) => !vinc.some((v) => v.assinatura === `${s2.source}:${s2.external_id}`)).map((s2) => ({ assinatura: `${s2.source}:${s2.external_id}`, nome: s2.label ?? s2.external_id, ticket: s2.effective_price_brl })),
+    geral: {
+      gastoTotal,
+      clientesLigados,
+      receitaLigada,
+      cacGeral,
+      roiGeralPct: gastoTotal > 0 ? r13((receitaLigada - gastoTotal) / gastoTotal * 100) : null,
+      ltvPorCliente: ltvGeral,
+      ltvCac: ltvGeral !== null && cacGeral ? r13(ltvGeral / cacGeral) : null,
+      paybackMeses: cacGeral !== null && ticketGeral ? r13(cacGeral / ticketGeral) : null,
+      amostraPequena: clientesLigados < AMOSTRA_MINIMA
+    },
+    saude: {
+      mrr: fin.kpis.mrr,
+      arr: r26(fin.kpis.mrr * 12),
+      clientesAtivos: ativas.length,
+      ticketMedio: ticketGeral,
+      churnMensalPct: r13(churnUsado * 100),
+      churnMedido: churnMedido > 0,
+      cancelados90d: cancelados,
+      ltv: ltvGeral,
+      vidaMediaMeses: churnUsado > 0 ? r13(1 / churnUsado) : null,
+      burnBruto,
+      burnLiquido,
+      runwayMeses: runway,
+      saldoInter: saldo,
+      mrrEquilibrio,
+      faltaParaEquilibrio: mrrEquilibrio !== null ? r26(Math.max(0, mrrEquilibrio - fin.kpis.mrr)) : null,
+      mesesConsiderados: fechados.length
+    },
+    notas
+  };
 }
 
 // packages/core/src/auth.ts
@@ -7005,7 +7888,7 @@ async function trocarSenha(brain2, id, atual, nova) {
 
 // packages/core/src/plano-link.ts
 var DAY11 = 864e5;
-var somaDias4 = (dia5, n7) => new Date(Date.parse(`${dia5}T12:00:00Z`) + n7 * DAY11).toISOString().slice(0, 10);
+var somaDias4 = (dia6, n7) => new Date(Date.parse(`${dia6}T12:00:00Z`) + n7 * DAY11).toISOString().slice(0, 10);
 var DIAS2 = ["Segunda", "Ter\xE7a", "Quarta", "Quinta", "Sexta", "S\xE1bado", "Domingo"];
 function pegarLink(brain2, token) {
   const l = /^[0-9a-f]{48}$/.test(token) ? row(brain2.db, "select token, semana, responsavel, revogado from plan_links where token = ?", token) : void 0;
@@ -7082,22 +7965,22 @@ function pdfDaVista(v, linkUrl) {
   const garantir = (altura) => {
     if (pg.y - altura < M + 24) nova();
   };
-  const texto2 = (x, y, s2, tam, neg = false, cinza = false) => pg.c.push(`BT /${neg ? "F2" : "F1"} ${tam} Tf ${cinza ? "0.45 0.48 0.55" : "0.07 0.09 0.15"} rg ${x} ${y} Td (${pdfTexto(s2)}) Tj ET`);
+  const texto3 = (x, y, s2, tam, neg = false, cinza = false) => pg.c.push(`BT /${neg ? "F2" : "F1"} ${tam} Tf ${cinza ? "0.45 0.48 0.55" : "0.07 0.09 0.15"} rg ${x} ${y} Td (${pdfTexto(s2)}) Tj ET`);
   const caixa = (x, y, st) => {
     pg.c.push(`${st === "concluida" ? "0.2 0.65 0.5" : "0.35 0.4 0.55"} RG 1 w ${x} ${y} 10 10 re S`);
     if (st === "concluida") pg.c.push(`0.2 0.65 0.5 RG 1.6 w ${x + 2} ${y + 5} m ${x + 4.2} ${y + 2.5} l ${x + 8.5} ${y + 8.2} l S`);
     if (st === "andamento") pg.c.push(`0.85 0.6 0.2 RG 1.6 w ${x + 2.5} ${y + 5} m ${x + 7.5} ${y + 5} l S`);
   };
   nova();
-  texto2(M, pg.y - 18, "Planejamento da semana", 20, true);
+  texto3(M, pg.y - 18, "Planejamento da semana", 20, true);
   pg.y -= 28;
-  texto2(M, pg.y - 12, `${dm(v.semana)} a ${dm(v.fim)}/${v.fim.slice(0, 4)}${v.responsavel ? `  \xB7  Respons\xE1vel: ${v.responsavel}` : "  \xB7  Equipe toda"}`, 11, false, true);
+  texto3(M, pg.y - 12, `${dm(v.semana)} a ${dm(v.fim)}/${v.fim.slice(0, 4)}${v.responsavel ? `  \xB7  Respons\xE1vel: ${v.responsavel}` : "  \xB7  Equipe toda"}`, 11, false, true);
   pg.y -= 20;
-  texto2(M, pg.y - 12, v.resumo.total ? `${v.resumo.concluidas} de ${v.resumo.total} conclu\xEDdas (${pct(v.resumo.taxa)})` : "Nada planejado para esta semana", 11, true);
+  texto3(M, pg.y - 12, v.resumo.total ? `${v.resumo.concluidas} de ${v.resumo.total} conclu\xEDdas (${pct(v.resumo.taxa)})` : "Nada planejado para esta semana", 11, true);
   pg.y -= 16;
   if (linkUrl) {
-    texto2(M, pg.y - 11, "Para marcar como conclu\xEDda, abra o link:", 9.5, false, true);
-    texto2(M, pg.y - 24, linkUrl, 8, true);
+    texto3(M, pg.y - 11, "Para marcar como conclu\xEDda, abra o link:", 9.5, false, true);
+    texto3(M, pg.y - 24, linkUrl, 8, true);
     pg.annots.push(`<< /Type /Annot /Subtype /Link /Rect [${M} ${pg.y - 27} ${M + Math.min(largura(linkUrl, 8, true), W - 2 * M)} ${pg.y - 13}] /Border [0 0 0] /A << /S /URI /URI (${pdfTexto(linkUrl)}) >> >>`);
     pg.y -= 32;
   }
@@ -7109,10 +7992,10 @@ function pdfDaVista(v, linkUrl) {
     const meta = [i.responsavel && resp ? i.responsavel : "", i.status === "andamento" ? "em andamento" : "", i.status === "concluida" && i.concluidoPor ? `conclu\xEDda por ${i.concluidoPor}` : ""].filter(Boolean).join("  \xB7  ");
     garantir(linhas.length * 14 + (meta ? 12 : 0) + 8);
     caixa(x, pg.y - 11, i.status);
-    linhas.forEach((ln, k) => texto2(x + 20, pg.y - 10 - k * 14, ln, 11, false, i.status === "concluida"));
+    linhas.forEach((ln, k) => texto3(x + 20, pg.y - 10 - k * 14, ln, 11, false, i.status === "concluida"));
     pg.y -= linhas.length * 14;
     if (meta) {
-      texto2(x + 20, pg.y - 8, meta, 9, false, true);
+      texto3(x + 20, pg.y - 8, meta, 9, false, true);
       pg.y -= 12;
     }
     pg.y -= 6;
@@ -7120,7 +8003,7 @@ function pdfDaVista(v, linkUrl) {
   const titulo2 = (s2) => {
     garantir(40);
     pg.y -= 6;
-    texto2(M, pg.y - 12, s2, 13, true);
+    texto3(M, pg.y - 12, s2, 13, true);
     pg.c.push(`0.8 0.83 0.9 RG 0.7 w ${M} ${pg.y - 18} m ${W - M} ${pg.y - 18} l S`);
     pg.y -= 28;
   };
@@ -7135,7 +8018,7 @@ function pdfDaVista(v, linkUrl) {
       for (const s2 of t.subtarefas) item(s2, 22, "", !v.responsavel);
     }
   }
-  if (!v.posts.length && !v.tarefas.length) texto2(M, pg.y - 12, "Nenhum item para mostrar.", 11, false, true);
+  if (!v.posts.length && !v.tarefas.length) texto3(M, pg.y - 12, "Nenhum item para mostrar.", 11, false, true);
   const objs = [];
   const add = (s2) => objs.push(s2) && objs.length;
   add("<< /Type /Catalog /Pages 2 0 R >>");
@@ -7456,17 +8339,17 @@ function liPainel(brain2, env) {
 async function liGerar(brain2, env, f = fetch, opts = {}) {
   if (brain2.killed()) return null;
   const agora = brain2.clock();
-  const dia5 = brtDay(agora);
-  if (!opts.forcar && row(brain2.db, "select id from li_posts where chave = ?", dia5)) return null;
+  const dia6 = brtDay(agora);
+  if (!opts.forcar && row(brain2.db, "select id from li_posts where chave = ?", dia6)) return null;
   const cfg = llmConfig(env, "agent");
   if (!cfg) throw new BrainError("invalid", "Falta a chave do modelo (OPENAI_API_KEY ou ANTHROPIC_API_KEY) nos secrets do Brain.");
   const tema = proximoTema(brain2);
-  let texto2 = "";
+  let texto3 = "";
   let aviso = "";
   for (let t = 0; t < 2; t++) {
     const r = await callLlm(cfg, { system: SISTEMA, messages: [{ role: "user", content: `${tema.prompt}${aviso}` }], maxTokens: 900 }, f);
-    texto2 = textOf(r.content).trim().slice(0, MAX);
-    const motivo = texto2 ? revisarTexto(texto2) : "texto vazio";
+    texto3 = textOf(r.content).trim().slice(0, MAX);
+    const motivo = texto3 ? revisarTexto(texto3) : "texto vazio";
     if (!motivo) {
       aviso = "";
       break;
@@ -7474,11 +8357,11 @@ async function liGerar(brain2, env, f = fetch, opts = {}) {
     aviso = `
 
 A vers\xE3o anterior foi barrada: ${motivo}. Reescreva sem isso.`;
-    texto2 = "";
+    texto3 = "";
   }
-  if (!texto2) throw new BrainError("invalid", "O modelo n\xE3o entregou um texto aprovado pela conformidade. Tente gerar de novo.");
+  if (!texto3) throw new BrainError("invalid", "O modelo n\xE3o entregou um texto aprovado pela conformidade. Tente gerar de novo.");
   const id = crypto.randomUUID();
-  run(brain2.db, "insert into li_posts (id, chave, status, categoria, texto, criado_em) values (?, ?, 'pendente', ?, ?, ?)", id, opts.forcar ? `${dia5}#${id.slice(0, 6)}` : dia5, tema.categoria, texto2, agora);
+  run(brain2.db, "insert into li_posts (id, chave, status, categoria, texto, criado_em) values (?, ?, 'pendente', ?, ?, ?)", id, opts.forcar ? `${dia6}#${id.slice(0, 6)}` : dia6, tema.categoria, texto3, agora);
   brain2.audit("sistema", "li_gerou", tema.categoria);
   brain2.emit("change");
   return { id, categoria: tema.categoria };
@@ -7492,11 +8375,11 @@ function liDecidir(brain2, id, acao, motivo = "") {
   brain2.audit("voce", acao === "aprovar" ? "li_aprovou" : "li_rejeitou", p.categoria);
   brain2.emit("change");
 }
-function liEditar(brain2, id, texto2) {
+function liEditar(brain2, id, texto3) {
   const p = row(brain2.db, "select * from li_posts where id = ?", id);
   if (!p) throw new BrainError("not_found", "Post n\xE3o encontrado.");
   if (p.status === "publicado") throw new BrainError("already_decided", "Esse post j\xE1 foi publicado.");
-  const t = texto2.trim().slice(0, MAX);
+  const t = texto3.trim().slice(0, MAX);
   if (!t) throw new BrainError("invalid", "O texto n\xE3o pode ficar vazio.");
   const motivo = revisarTexto(t);
   if (motivo) throw new BrainError("invalid", `A conformidade barrou esse texto: ${motivo}.`);
@@ -7559,7 +8442,7 @@ var TEXTO = "Lato, 'Segoe UI', Helvetica, Arial, sans-serif";
 var COR_IMPACTO = { alto: "#DC2626", medio: "#D97706", baixo: "#6B7280" };
 var ROT_IMPACTO = { alto: "Impacto alto", medio: "Impacto m\xE9dio", baixo: "Impacto baixo" };
 var n3 = (x) => Math.round(x).toLocaleString("pt-BR");
-var r13 = (x) => (Math.round(x * 10) / 10).toLocaleString("pt-BR");
+var r14 = (x) => (Math.round(x * 10) / 10).toLocaleString("pt-BR");
 var brl3 = (x) => `R$ ${x.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 var dd = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 function delta2(p, neutro = false) {
@@ -7608,7 +8491,7 @@ function relatorioHtml(d, resumo2, acoes) {
   const blocos = [];
   if (resumo2) blocos.push(`<tr><td style="padding:22px 0 0"><div style="background:#F5F3FF;border-radius:12px;padding:16px 18px"><div style="font:700 11px ${TITULO};color:${VIOLETA2};letter-spacing:.3px;margin-bottom:6px">RESUMO DA SEMANA</div><div style="font:400 16px/1.6 ${TEXTO};color:${TINTA2}">${esc(resumo2)}</div></div></td></tr>`);
   blocos.push(secao("O que fazer esta semana", acoes.length ? `<div style="margin-top:14px">${acoes.map(cartaoAcao).join("")}</div>` : nota("Nada urgente nos n\xFAmeros desta semana. Siga o plano e confira de novo na pr\xF3xima segunda.")));
-  if (d.google.length) blocos.push(secao("Google (busca org\xE2nica)", d.google.map((g) => `${sub(g.site)}${tabela([{ rot: "Cliques", p: g.cliques }, { rot: "Impress\xF5es", p: g.impressoes }])}${g.topBuscas.length ? sub("Buscas que mais trazem gente") + lista(g.topBuscas.slice(0, 4).map((q) => `${esc(q.busca)} <span style="color:${SUAVE2}">\xB7 ${n3(q.cliques)} cliques \xB7 posi\xE7\xE3o ${r13(q.posicao)}</span>`)) : ""}`).join("")));
+  if (d.google.length) blocos.push(secao("Google (busca org\xE2nica)", d.google.map((g) => `${sub(g.site)}${tabela([{ rot: "Cliques", p: g.cliques }, { rot: "Impress\xF5es", p: g.impressoes }])}${g.topBuscas.length ? sub("Buscas que mais trazem gente") + lista(g.topBuscas.slice(0, 4).map((q) => `${esc(q.busca)} <span style="color:${SUAVE2}">\xB7 ${n3(q.cliques)} cliques \xB7 posi\xE7\xE3o ${r14(q.posicao)}</span>`)) : ""}`).join("")));
   if (d.visitas.length) blocos.push(secao("De onde v\xEAm as visitas (GA4)", d.visitas.map((v) => `${sub(v.site)}${tabela([{ rot: "Visitas na semana", p: v.sessoes }])}${v.canais.length ? sub("Canais (28 dias)") + lista(v.canais.slice(0, 5).map((c2) => `${esc(c2.canal)} <span style="color:${SUAVE2}">\xB7 ${n3(c2.sessoes)}</span> ${delta2({ atual: c2.sessoes, anterior: c2.antes })}`)) : ""}${v.campanhas.length ? sub("Campanhas com UTM (28 dias)") + lista(v.campanhas.slice(0, 6).map((c2) => `${esc(c2.campanha)} <span style="color:${SUAVE2}">\xB7 ${n3(c2.sessoes)}</span>`)) : nota("Ainda sem visitas com campanha marcada.")}${v.ultimoDia ? nota(`Dado at\xE9 ${dd(v.ultimoDia)}. O GA4 atrasa 24 a 48 horas.`) : ""}`).join("") + nota("O diret\xF3rio s\xF3 conta quem aceita cookies: o n\xFAmero \xE9 um piso, n\xE3o o total.")));
   const m = d.meta;
   if (m?.anuncios) {
@@ -7639,7 +8522,7 @@ Regras: use S\xD3 os n\xFAmeros de FATOS e n\xE3o invente nenhum; linguagem de g
 Responda APENAS com JSON v\xE1lido, sem markdown:
 {"resumo":"2 frases sobre o que mudou no tr\xE1fego esta semana","decisoes":[{"titulo":"curto, no imperativo","porque":"evid\xEAncia com n\xFAmero","passos":["1\xBA passo","2\xBA passo"],"sucesso":"n\xFAmero e prazo","onde":"seo|analytics|meta|diretorio|mercado","impacto":"alto|medio|baixo"}]}`;
 var n4 = (x) => Math.round(x).toLocaleString("pt-BR");
-var r14 = (x) => (Math.round(x * 10) / 10).toLocaleString("pt-BR");
+var r15 = (x) => (Math.round(x * 10) / 10).toLocaleString("pt-BR");
 var brl4 = (x) => `R$ ${x.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 function variacao(atual, anterior) {
   if (!anterior) return atual ? "novo" : "sem dados";
@@ -7799,7 +8682,7 @@ function acoesDaSemana(d) {
     const oportunidade = g.topBuscas.filter((q) => q.posicao >= 5 && q.posicao <= 15 && q.impressoes >= 20).sort((x2, y) => y.impressoes - x2.impressoes)[0];
     if (oportunidade) a.push({
       titulo: `Suba a busca "${oportunidade.busca}" para o top 5 (${g.site})`,
-      porque: `Ela aparece ${n4(oportunidade.impressoes)} vezes na semana e est\xE1 na posi\xE7\xE3o ${r14(oportunidade.posicao)}: perto o bastante para render clique com um ajuste.`,
+      porque: `Ela aparece ${n4(oportunidade.impressoes)} vezes na semana e est\xE1 na posi\xE7\xE3o ${r15(oportunidade.posicao)}: perto o bastante para render clique com um ajuste.`,
       passos: [
         "No Search Console, abra Desempenho, clique nessa busca e veja na aba P\xE1ginas qual p\xE1gina aparece para ela.",
         "Nessa p\xE1gina, ponha a busca exata no t\xEDtulo e na primeira linha (H1).",
@@ -7928,7 +8811,7 @@ O que fazer:`);
 ${d.google.map((g) => `${g.site}
 ${linhaPar("Cliques", g.cliques)}
 ${linhaPar("Impress\xF5es", g.impressoes)}${g.topBuscas.length ? `
-Buscas que mais trazem gente: ${g.topBuscas.slice(0, 3).map((q) => `${q.busca} (${q.cliques} cliques, posi\xE7\xE3o ${r14(q.posicao)})`).join("; ")}` : ""}`).join("\n\n")}`);
+Buscas que mais trazem gente: ${g.topBuscas.slice(0, 3).map((q) => `${q.busca} (${q.cliques} cliques, posi\xE7\xE3o ${r15(q.posicao)})`).join("; ")}` : ""}`).join("\n\n")}`);
   }
   if (d.visitas.length) {
     secs.push(`De onde v\xEAm as visitas (GA4)
@@ -8010,11 +8893,11 @@ async function enviarRelatorioSemanal(brain2, env, f = fetch, opt = {}) {
 
 // packages/core/src/leads-quentes.ts
 var MAX_AVISOS = 8;
-function linkWhatsapp2(telefone, texto2) {
+function linkWhatsapp2(telefone, texto3) {
   let d = (telefone ?? "").replace(/\D/g, "").replace(/^0+/, "");
   if (d.startsWith("55") && d.length >= 12) d = d.slice(2);
   if (d.length !== 11 || d[2] !== "9") return null;
-  return `https://wa.me/55${d}?text=${encodeURIComponent(texto2)}`;
+  return `https://wa.me/55${d}?text=${encodeURIComponent(texto3)}`;
 }
 function mensagemWhatsapp2(l) {
   const nome = nomeCurto(l.nome);
@@ -8092,9 +8975,9 @@ function enderecoDe(from) {
   const m = /<([^>]+)>/.exec(from ?? "");
   return (m?.[1] ?? from ?? "").trim().toLowerCase();
 }
-function textoNovo(texto2) {
+function textoNovo(texto3) {
   const linhas = [];
-  for (const l of texto2.replace(/\r/g, "").split("\n")) {
+  for (const l of texto3.replace(/\r/g, "").split("\n")) {
     if (/^>/.test(l) || /^(Em .{5,80}escreveu:|On .{5,80}wrote:|-{2,}\s*(Mensagem original|Original Message)|De:\s|From:\s)/i.test(l.trim())) break;
     linhas.push(l);
   }
@@ -8102,11 +8985,11 @@ function textoNovo(texto2) {
 }
 var AUTO_ASSUNTO = /resposta autom[aá]tica|autom[aá]tic[ao]|out of office|fora do escrit[oó]rio|auto.?reply|undeliver|delivery status|mail delivery|n[aã]o entregue/i;
 var SAIR_RE = /\b(sair|remover|remova|descadastr\w*|cancelar (o )?(envio|inscri\w+)|pare de (me )?(enviar|mandar)|n[aã]o (quero|tenho interesse|desejo)|sem interesse|n[aã]o me (envie|mande))\b/i;
-function classificar(assunto, texto2, headers = {}) {
+function classificar(assunto, texto3, headers = {}) {
   const auto = (headers["auto-submitted"] ?? "no").toLowerCase() !== "no" || /bulk|auto_reply|junk/i.test(headers["precedence"] ?? "") || headers["x-autoreply"] || headers["x-autorespond"];
   if (auto || AUTO_ASSUNTO.test(assunto)) return "automatica";
   const novo = `${assunto}
-${textoNovo(texto2).slice(0, 400)}`;
+${textoNovo(texto3).slice(0, 400)}`;
   return SAIR_RE.test(novo) ? "sair" : "resposta";
 }
 function acharProspect(brain2, de) {
@@ -8128,14 +9011,14 @@ var ROTULO_INTENCAO = { quer_demo: "quer ver a plataforma", duvida_preco: "pergu
 var SISTEMA_RESPOSTA = `Voc\xEA escreve a resposta do Felipe Dalpra, fundador da Synapsa, a um lead de prospec\xE7\xE3o que respondeu o e-mail. A Synapsa \xE9 o ecossistema de desenvolvimento profissional do psic\xF3logo (perfil p\xFAblico, agenda, ficha de entrada, financeiro, evolu\xE7\xE3o com dados) e, para cl\xEDnicas, centraliza a opera\xE7\xE3o e tira processo manual.
 Regras: portugu\xEAs, 3 a 6 linhas, tom humano e direto; responda ao que a pessoa escreveu; proponha a pr\xF3xima etapa (demonstra\xE7\xE3o de 15 a 30 minutos) e pe\xE7a dia e hor\xE1rio; N\xC3O invente pre\xE7o, desconto, prazo, funcionalidade ou n\xFAmero (se perguntarem pre\xE7o, diga que o plano Essencial libera a plataforma inteira e que explica os valores na conversa); N\xC3O fale de abandono de paciente, ades\xE3o ou acompanhamento entre sess\xF5es; termine com "Abra\xE7o," e "Felipe Dalpra".
 Responda APENAS com JSON: {"intencao":"quer_demo|duvida_preco|duvida_produto|adiar|outro","resposta":"texto da resposta"}`;
-async function respostaSobMedida(env, nome, texto2, f) {
+async function respostaSobMedida(env, nome, texto3, f) {
   const padrao = { intencao: "outro", rascunho: rascunhoResposta(nome) };
   const cfg = llmConfig(env, "agent");
-  if (!cfg || !texto2.trim()) return padrao;
+  if (!cfg || !texto3.trim()) return padrao;
   try {
     const r = await callLlm(cfg, { system: SISTEMA_RESPOSTA, messages: [{ role: "user", content: `Lead: ${nomeCurto(nome)}
 O que ele escreveu:
-${texto2.slice(0, 1200)}` }], maxTokens: 500 }, f);
+${texto3.slice(0, 1200)}` }], maxTokens: 500 }, f);
     const bruto = textOf(r.content).trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
     const j2 = JSON.parse(bruto.slice(bruto.indexOf("{"), bruto.lastIndexOf("}") + 1));
     const resposta = String(j2.resposta ?? "").trim().slice(0, 1200);
@@ -8285,21 +9168,21 @@ async function receberWebhook(brain2, env, req) {
 var API = "https://api.apify.com/v2";
 var ATORES = { maps: "compass~crawler-google-places", site: "apify~website-content-crawler" };
 var REGIOES = ["S\xE3o Paulo, SP", "Rio de Janeiro, RJ", "Belo Horizonte, MG", "Campinas, SP", "Niter\xF3i, RJ", "Santo Andr\xE9, SP", "Uberl\xE2ndia, MG", "Juiz de Fora, MG"];
-var r24 = (n7) => Math.round(n7 * 100) / 100;
+var r27 = (n7) => Math.round(n7 * 100) / 100;
 var mes = (now) => new Date(now - 3 * 36e5).toISOString().slice(0, 7);
 function orcamento(brain2) {
   const mesUsd = Number(brain2.policy("apify_budget_usd_month", 5));
   const porRodadaUsd = Number(brain2.policy("apify_budget_usd_run", 1.5));
   const ini = Date.parse(`${mes(brain2.clock())}-01T00:00:00-03:00`);
   const g = row(brain2.db, "select sum(custo_usd) as s from prospect_runs where criado_em >= ?", ini)?.s ?? 0;
-  return { mesUsd, gastoUsd: r24(g), porRodadaUsd };
+  return { mesUsd, gastoUsd: r27(g), porRodadaUsd };
 }
 function tetoDaRodada(brain2) {
   const o = orcamento(brain2);
   const emAndamento = row(brain2.db, "select count(*) as n from prospect_runs where status = 'rodando'")?.n ?? 0;
   const livre = o.mesUsd - o.gastoUsd - emAndamento * o.porRodadaUsd;
   if (livre <= 0.05) throw new BrainError("invalid", `Or\xE7amento do Apify do m\xEAs esgotado (US$ ${o.mesUsd}). Aumente a pol\xEDtica apify_budget_usd_month se quiser continuar.`);
-  return r24(Math.min(o.porRodadaUsd, livre));
+  return r27(Math.min(o.porRodadaUsd, livre));
 }
 async function apify(env, f, path, init = {}) {
   const token = env.APIFY_TOKEN?.trim();
@@ -8408,16 +9291,16 @@ var GENERICO2 = /^(contato|atendimento|recepcao|recepção|clinica|clínica|come
 var EMAIL_RE2 = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
 var LIXO = /\.(png|jpe?g|gif|webp|svg|css|js)$|wixpress|sentry|example\.|seudominio|email\.com$|@2x/i;
 function lerSinais(paginas, siteHost, autonomo = false) {
-  const texto2 = paginas.join("\n");
-  const crps = new Set([...texto2.matchAll(/CRP[\s:.-]*(\d{2})\s*[\/-]\s*(\d{3,6})/gi)].map((m) => `${m[1]}/${m[2]}`));
-  const emails = [...new Set((texto2.match(EMAIL_RE2) ?? []).map((e) => e.toLowerCase().replace(/[.,;)]+$/, "")).filter((e) => !LIXO.test(e)))];
+  const texto3 = paginas.join("\n");
+  const crps = new Set([...texto3.matchAll(/CRP[\s:.-]*(\d{2})\s*[\/-]\s*(\d{3,6})/gi)].map((m) => `${m[1]}/${m[2]}`));
+  const emails = [...new Set((texto3.match(EMAIL_RE2) ?? []).map((e) => e.toLowerCase().replace(/[.,;)]+$/, "")).filter((e) => !LIXO.test(e)))];
   const doDominio = emails.filter((e) => siteHost && e.endsWith(`@${siteHost}`));
   const genericos = emails.filter((e) => GENERICO2.test(e.split("@")[0]));
   const base = [.../* @__PURE__ */ new Set([...doDominio.filter((e) => GENERICO2.test(e.split("@")[0])), ...genericos, ...doDominio])];
   const ordenados = autonomo ? [.../* @__PURE__ */ new Set([...base, ...emails.filter((e) => /@(gmail|hotmail|outlook|yahoo|icloud|uol|bol|terra|live|msn)\./i.test(e))])] : base;
-  const ig = /instagram\.com\/([A-Za-z0-9._]{3,30})/i.exec(texto2);
+  const ig = /instagram\.com\/([A-Za-z0-9._]{3,30})/i.exec(texto3);
   const igOk = ig && !/^(p|reel|reels|explore|accounts|stories|tv)$/i.test(ig[1]) ? `https://instagram.com/${ig[1]}` : null;
-  return { crp: crps.size, emails: ordenados.slice(0, 3), instagram: igOk, whatsapp: /wa\.me|api\.whatsapp\.com|whatsapp/i.test(texto2), agenda: /agende (sua|uma)|agendamento online|agendar online|agende online/i.test(texto2) };
+  return { crp: crps.size, emails: ordenados.slice(0, 3), instagram: igOk, whatsapp: /wa\.me|api\.whatsapp\.com|whatsapp/i.test(texto3), agenda: /agende (sua|uma)|agendamento online|agendar online|agende online/i.test(texto3) };
 }
 function pontuar(p) {
   const crp = p.crp ?? 0;
@@ -8484,7 +9367,7 @@ async function avancar(brain2, env, f = fetch) {
     }
     if (["READY", "RUNNING", "ABORTING", "TIMING-OUT"].includes(info.status)) continue;
     const agora = brain2.clock();
-    const custo = r24(info.usageTotalUsd ?? 0);
+    const custo = r27(info.usageTotalUsd ?? 0);
     if (info.status !== "SUCCEEDED") {
       run(brain2.db, "update prospect_runs set status = 'falhou', custo_usd = ?, detalhe = ?, finalizado_em = ? where id = ?", custo, `Apify: ${info.status}${info.statusMessage ? ` \xB7 ${info.statusMessage.slice(0, 120)}` : ""}`, agora, r.id);
       if (r.tipo === "enriquecimento") for (const id of JSON.parse(r.prospect_ids ?? "[]")) run(brain2.db, "update prospects set status = 'novo' where id = ? and status = 'enriquecendo'", id);
@@ -8699,50 +9582,6 @@ function prospeccaoPainel(brain2, env) {
   };
 }
 
-// packages/core/src/fin-stripe.ts
-async function fetchFaturasPagas(key, f = fetch) {
-  const out = [];
-  let after;
-  for (let page = 0; page < 30; page++) {
-    const qs = new URLSearchParams({ status: "paid", limit: "100" });
-    if (after) qs.set("starting_after", after);
-    const res = await f(`https://api.stripe.com/v1/invoices?${qs}`, { headers: { authorization: `Bearer ${key}` } });
-    if (!res.ok) throw new Error(`stripe invoices: ${res.status}${res.status === 403 || res.status === 401 ? " (a chave de leitura precisa da permiss\xE3o Invoices: leitura)" : ""}`);
-    const body = await res.json();
-    out.push(...body.data);
-    if (!body.has_more || body.data.length === 0) break;
-    after = body.data[body.data.length - 1].id;
-  }
-  return out;
-}
-async function sincronizarFaturasStripe(brain2, env, f = fetch) {
-  if (!env.STRIPE_READ_KEY) return { ok: false, faturas: 0, erro: "Sem STRIPE_READ_KEY." };
-  try {
-    const inv = (await fetchFaturasPagas(env.STRIPE_READ_KEY, f)).filter((i) => i.currency.toLowerCase() === "brl" && i.amount_paid > 0);
-    const agora = brain2.clock();
-    tx(brain2.db, () => {
-      for (const i of inv) {
-        const quando = (i.status_transitions?.paid_at ?? i.created) * 1e3;
-        run(
-          brain2.db,
-          `insert into fin_stripe_fatura (id, cliente_id, nome, data, valor, atualizado_em) values (?, ?, ?, ?, ?, ?)
-          on conflict(id) do update set cliente_id = excluded.cliente_id, nome = excluded.nome, data = excluded.data, valor = excluded.valor, atualizado_em = excluded.atualizado_em`,
-          i.id,
-          i.customer,
-          i.customer_name || i.customer_email || i.customer || "Cliente Stripe",
-          brtDay(quando),
-          i.amount_paid / 100,
-          agora
-        );
-      }
-    });
-    return { ok: true, faturas: inv.length };
-  } catch (e) {
-    return { ok: false, faturas: 0, erro: e instanceof Error ? e.message : String(e) };
-  }
-}
-var faturasStripe = (db) => rows(db, "select id, cliente_id, nome, data, valor from fin_stripe_fatura order by data, id");
-
 // packages/core/src/guardiao.ts
 var AGENT_ID = "guardiao-de-dados";
 async function fetchStripeSubs(key) {
@@ -8925,645 +9764,6 @@ async function instinct(c2) {
 }
 var HANDLERS = { guardiao, financeiro, midia, chief, instinct };
 
-// packages/core/src/fin-proj.ts
-var r25 = (n7) => Math.round(n7 * 100) / 100;
-var HORIZONTE_MESES = 36;
-function mesMais(ref, n7) {
-  const [y, m] = ref.split("-").map(Number);
-  const d = new Date(Date.UTC(y, m - 1 + n7, 1));
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-}
-var CENARIOS = [
-  { id: "conservador", label: "Conservador", novos: 0.5, churn: 1.5 },
-  { id: "base", label: "Base", novos: 1, churn: 1 },
-  { id: "otimista", label: "Otimista", novos: 1.5, churn: 0.5 }
-];
-function projetar(mrrAtual, saldoInicial, mesRef, p, meta) {
-  const custo = p.custoMensal ?? p.custoMensalAuto;
-  const meses = Array.from({ length: HORIZONTE_MESES }, (_, i) => mesMais(mesRef, i + 1));
-  const cenarios = CENARIOS.map((c2) => {
-    const novos = p.novosPorMes * c2.novos;
-    const churn = Math.min(0.99, p.churn * c2.churn);
-    let mrr = mrrAtual;
-    let saldo = saldoInicial;
-    const out = { id: c2.id, label: c2.label, novosPorMes: r25(novos), churn, mrr: [], entradas: [], saidas: [], saldo: [], mesDaMeta: null };
-    meses.forEach((mes2, i) => {
-      mrr = mrr - mrr * churn + novos * p.precoNovo;
-      const entradas = mrr;
-      const saidas = custo + mrr * p.aliquotaImpostos;
-      saldo += entradas - saidas;
-      out.mrr.push(r25(mrr));
-      out.entradas.push(r25(entradas));
-      out.saidas.push(r25(saidas));
-      out.saldo.push(r25(saldo));
-      if (out.mesDaMeta === null && mrr >= meta) out.mesDaMeta = meses[i];
-    });
-    return out;
-  });
-  return { meses, saldoInicial: r25(saldoInicial), cenarios };
-}
-function diaMenos(hoje, n7) {
-  return new Date(Date.parse(`${hoje}T12:00:00Z`) - n7 * 864e5).toISOString().slice(0, 10);
-}
-function indicadores(i) {
-  const notas = [];
-  const ticket = i.clientes ? r25(i.mrr / i.clientes) : null;
-  const alvo = diaMenos(i.hoje, 30);
-  const base = [...i.mrrSerie].reverse().find((p) => p.day <= alvo);
-  let cresc = null;
-  if (base && base.total > 0) cresc = Math.round((i.mrr - base.total) / base.total * 1e3) / 10;
-  else notas.push("Crescimento de 30 dias aparece quando o hist\xF3rico de MRR tiver 30 dias.");
-  const margem = i.entradasMes > 0 ? Math.round(i.resultadoMes / i.entradasMes * 1e3) / 10 : null;
-  const ltv = ticket !== null && i.churn > 0 ? r25(ticket / i.churn) : null;
-  let cac = null;
-  if (i.gastoMarketing3m > 0 && i.clientesNovos3m && i.clientesNovos3m > 0) cac = r25(i.gastoMarketing3m / i.clientesNovos3m);
-  else notas.push("CAC precisa de gasto em Marketing e Vendas pago e de clientes novos contados no per\xEDodo.");
-  const ltvCac = ltv !== null && cac ? Math.round(ltv / cac * 10) / 10 : null;
-  const payback = cac !== null && ticket ? Math.round(cac / ticket * 10) / 10 : null;
-  notas.push(`LTV usa o churn de ${Math.round(i.churn * 1e3) / 10}% ao m\xEAs das premissas, n\xE3o um churn medido.`);
-  return {
-    mrr: r25(i.mrr),
-    arr: r25(i.mrr * 12),
-    clientesAtivos: i.clientes,
-    ticketMedio: ticket,
-    crescimentoMrr30dPct: cresc,
-    margemMesPct: margem,
-    cac,
-    ltv,
-    ltvCac,
-    paybackMeses: payback,
-    mrrSerie: i.mrrSerie,
-    metaMrr: { valor: i.meta.valor, data: i.meta.data, falta: r25(Math.max(0, i.meta.valor - i.mrr)) },
-    notas
-  };
-}
-
-// packages/core/src/fin.ts
-var CATEGORIAS_RECEITA = ["Recorr\xEAncia (Mensalidade)", "Implementa\xE7\xE3o/Setup", "Outras Receitas"];
-var CATEGORIAS_DESPESA = ["Custos Diretos (CMV)", "Pessoal", "Marketing e Vendas", "Tecnologia/Ferramentas", "Administrativas", "Financeiras", "Impostos e Taxas", "Outras Despesas"];
-var r26 = (n7) => Math.round(n7 * 100) / 100;
-var DATA2 = /^\d{4}-\d{2}-\d{2}$/;
-var DIA2 = 864e5;
-function categoria(c2, entrada) {
-  const t = (c2 ?? "").trim();
-  if (entrada) return CATEGORIAS_RECEITA.find((x) => x.toLowerCase() === t.toLowerCase()) ?? "Outras Receitas";
-  if (t.toLowerCase() === "impostos") return "Impostos e Taxas";
-  return CATEGORIAS_DESPESA.find((x) => x.toLowerCase() === t.toLowerCase()) ?? "Outras Despesas";
-}
-var diaMs = (d) => Date.parse(`${d}T12:00:00-03:00`);
-var mesDe = (d) => d.slice(0, 7);
-function somaMeses(d, n7) {
-  const [y, m, dia5] = d.split("-").map(Number);
-  const alvo = new Date(Date.UTC(y, m - 1 + n7, 1));
-  const ult = new Date(Date.UTC(alvo.getUTCFullYear(), alvo.getUTCMonth() + 1, 0)).getUTCDate();
-  return `${alvo.getUTCFullYear()}-${String(alvo.getUTCMonth() + 1).padStart(2, "0")}-${String(Math.min(dia5, ult)).padStart(2, "0")}`;
-}
-var nomeMes = (ref) => {
-  const [y, m] = ref.split("-");
-  return `${["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"][Number(m) - 1]}/${y.slice(2)}`;
-};
-var PREMISSAS_PADRAO2 = { novos_por_mes: 2, preco_novo: 49, churn: 0.05 };
-function cfgNum(db, chave4) {
-  const a = row(db, "select valor from fin_config where chave = ?", chave4);
-  if (!a || a.valor === "") return null;
-  const n7 = Number(a.valor);
-  return Number.isFinite(n7) ? n7 : null;
-}
-function finConfig(db) {
-  const n7 = cfgNum(db, "aliquota_impostos") ?? 0.16;
-  return { aliquotaImpostos: n7 >= 0 && n7 < 1 ? n7 : 0.16 };
-}
-function finSetAliquota(db, aliquota) {
-  if (!(aliquota >= 0 && aliquota < 1)) throw new BrainError("invalid", "A al\xEDquota \xE9 um n\xFAmero entre 0 e 1 (ex.: 0,16 para 16%).");
-  run(db, "insert into fin_config (chave, valor) values ('aliquota_impostos', ?) on conflict(chave) do update set valor = excluded.valor", String(aliquota));
-}
-function finPremissas(db, custoMensalAuto) {
-  const novos = cfgNum(db, "novos_por_mes");
-  const preco = cfgNum(db, "preco_novo");
-  const churn = cfgNum(db, "churn");
-  return {
-    novosPorMes: novos !== null && novos >= 0 ? novos : PREMISSAS_PADRAO2.novos_por_mes,
-    precoNovo: preco !== null && preco > 0 ? preco : PREMISSAS_PADRAO2.preco_novo,
-    churn: churn !== null && churn >= 0 && churn < 1 ? churn : PREMISSAS_PADRAO2.churn,
-    custoMensal: cfgNum(db, "custo_mensal"),
-    custoMensalAuto,
-    aliquotaImpostos: finConfig(db).aliquotaImpostos
-  };
-}
-function finSetPremissas(db, p) {
-  const put = (k, v) => run(db, "insert into fin_config (chave, valor) values (?, ?) on conflict(chave) do update set valor = excluded.valor", k, v);
-  if (p.novosPorMes !== void 0) {
-    if (!(p.novosPorMes >= 0 && p.novosPorMes <= 200)) throw new BrainError("invalid", "Novos clientes por m\xEAs: n\xFAmero entre 0 e 200.");
-    put("novos_por_mes", String(p.novosPorMes));
-  }
-  if (p.precoNovo !== void 0) {
-    if (!(p.precoNovo > 0 && p.precoNovo <= 1e4)) throw new BrainError("invalid", "Pre\xE7o do plano: valor positivo.");
-    put("preco_novo", String(p.precoNovo));
-  }
-  if (p.churn !== void 0) {
-    if (!(p.churn >= 0 && p.churn < 1)) throw new BrainError("invalid", "Churn mensal: n\xFAmero entre 0 e 1 (ex.: 0,05 para 5%).");
-    put("churn", String(p.churn));
-  }
-  if (p.custoMensal !== void 0) {
-    if (p.custoMensal !== null && !(p.custoMensal >= 0 && p.custoMensal <= 1e7)) throw new BrainError("invalid", "Custo mensal: valor positivo, ou vazio para usar a m\xE9dia real.");
-    put("custo_mensal", p.custoMensal === null ? "" : String(p.custoMensal));
-  }
-  if (p.aliquotaImpostos !== void 0) finSetAliquota(db, p.aliquotaImpostos);
-}
-function finCobrancas(db) {
-  return rows(db, "select id, nome, valor, dia, forma, ativa from fin_cobrancas order by nome, id").map((c2) => ({ ...c2, ativa: c2.ativa === 1 }));
-}
-function finAddCobranca(db, agora, c2) {
-  const nome = (c2.nome ?? "").trim();
-  if (!nome || nome.length > 120) throw new BrainError("invalid", "D\xEA um nome para a cobran\xE7a (at\xE9 120 caracteres).");
-  if (!(c2.valor > 0 && c2.valor <= 1e6)) throw new BrainError("invalid", "O valor da cobran\xE7a \xE9 positivo.");
-  if (!Number.isInteger(c2.dia) || c2.dia < 1 || c2.dia > 31) throw new BrainError("invalid", "O dia da cobran\xE7a vai de 1 a 31 (em m\xEAs curto vale o \xFAltimo dia).");
-  run(db, "insert into fin_cobrancas (nome, valor, dia, forma, ativa, criado_em) values (?, ?, ?, ?, 1, ?)", nome, r26(c2.valor), c2.dia, (c2.forma ?? "pix").slice(0, 20), agora);
-}
-function finSetCobranca(db, id, ativa) {
-  if (!row(db, "select id from fin_cobrancas where id = ?", id)) throw new BrainError("not_found", "Cobran\xE7a n\xE3o encontrada.");
-  run(db, "update fin_cobrancas set ativa = ? where id = ?", ativa ? 1 : 0, id);
-}
-function finRemoverCobranca(db, id) {
-  if (!row(db, "select id from fin_cobrancas where id = ?", id)) throw new BrainError("not_found", "Cobran\xE7a n\xE3o encontrada.");
-  tx(db, () => {
-    run(db, "delete from fin_contas where grupo = ? and pago_em is null", `cob:${id}`);
-    run(db, "delete from fin_cobrancas where id = ?", id);
-  });
-}
-function gerarCobrancas(db, agora) {
-  const hoje = brtDay(agora);
-  let n7 = 0;
-  for (const c2 of finCobrancas(db).filter((x) => x.ativa)) {
-    for (let k = 0; k < 3; k++) {
-      const venc = somaMeses(`${mesDe(hoje)}-${String(c2.dia).padStart(2, "0")}`, k);
-      const jaTem = row(db, "select id from fin_contas where grupo = ? and substr(vencimento, 1, 7) = ?", `cob:${c2.id}`, mesDe(venc));
-      if (jaTem) continue;
-      run(db, "insert into fin_contas (tipo, descricao, contraparte, categoria, vencimento, valor, pago_em, grupo, obs, criado_em) values ('receber', ?, ?, 'Recorr\xEAncia (Mensalidade)', ?, ?, null, ?, ?, ?)", c2.nome, c2.nome, venc, c2.valor, `cob:${c2.id}`, `Cobran\xE7a recorrente (${c2.forma})`, agora);
-      n7++;
-    }
-  }
-  if (n7) conciliar(db);
-  return n7;
-}
-function finAddManual(db, agora, x) {
-  const v = validarExtrato(x, 0);
-  run(db, "insert into fin_extrato (data, descricao, valor, categoria, fonte, hash, conta_id, criado_em) values (?, ?, ?, ?, 'avulso', ?, null, ?)", v.data, v.descricao, v.valor, v.categoria ?? null, `manual:${crypto.randomUUID()}`, agora);
-  conciliar(db);
-}
-function finRemoverManual(db, id) {
-  const e = row(db, "select fonte, conta_id from fin_extrato where id = ?", id);
-  if (!e) throw new BrainError("not_found", "Lan\xE7amento n\xE3o encontrado.");
-  if (e.fonte !== "avulso") throw new BrainError("invalid", "S\xF3 lan\xE7amentos avulsos podem ser removidos aqui; os do extrato v\xEAm do banco.");
-  tx(db, () => {
-    if (e.conta_id) run(db, "update fin_contas set extrato_id = null where id = ?", e.conta_id);
-    run(db, "delete from fin_extrato where id = ?", id);
-  });
-}
-function validarExtrato(x, i) {
-  if (!x || typeof x !== "object") throw new BrainError("invalid", `Extrato linha ${i + 1}: formato inv\xE1lido.`);
-  if (!DATA2.test(String(x.data))) throw new BrainError("invalid", `Extrato linha ${i + 1}: data precisa ser AAAA-MM-DD.`);
-  if (typeof x.valor !== "number" || !Number.isFinite(x.valor) || x.valor === 0) throw new BrainError("invalid", `Extrato linha ${i + 1}: valor inv\xE1lido.`);
-  const d = String(x.descricao ?? "").trim().slice(0, 200);
-  if (!d) throw new BrainError("invalid", `Extrato linha ${i + 1}: falta a descri\xE7\xE3o.`);
-  return { data: x.data, descricao: d, valor: r26(x.valor), categoria: x.categoria ?? null };
-}
-function validarConta(c2, i) {
-  const p = `Conta ${i + 1}`;
-  if (!c2 || typeof c2 !== "object") throw new BrainError("invalid", `${p}: formato inv\xE1lido.`);
-  if (c2.tipo !== "pagar" && c2.tipo !== "receber") throw new BrainError("invalid", `${p}: tipo precisa ser "pagar" ou "receber".`);
-  const desc = String(c2.descricao ?? "").trim().slice(0, 200);
-  if (!desc) throw new BrainError("invalid", `${p}: falta a descri\xE7\xE3o.`);
-  if (!DATA2.test(String(c2.vencimento))) throw new BrainError("invalid", `${p}: vencimento precisa ser AAAA-MM-DD.`);
-  if (c2.pagoEm != null && !DATA2.test(String(c2.pagoEm))) throw new BrainError("invalid", `${p}: data de pagamento precisa ser AAAA-MM-DD.`);
-  if (c2.valor != null && (typeof c2.valor !== "number" || !Number.isFinite(c2.valor) || c2.valor <= 0)) throw new BrainError("invalid", `${p}: o valor \xE9 um n\xFAmero positivo (sem sinal).`);
-  const n7 = c2.recorrenciaMeses ?? 1;
-  if (!Number.isInteger(n7) || n7 < 1 || n7 > 60) throw new BrainError("invalid", `${p}: recorr\xEAncia de 1 a 60 meses.`);
-  return { ...c2, descricao: desc, valor: c2.valor == null ? null : r26(c2.valor), recorrenciaMeses: n7, categoria: categoria(c2.categoria, c2.tipo === "receber") };
-}
-function finAddExtrato(db, agora, itens2, fonte = "manual") {
-  if (!Array.isArray(itens2) || itens2.length === 0) throw new BrainError("invalid", "Nenhum lan\xE7amento para importar.");
-  if (itens2.length > 5e3) throw new BrainError("invalid", "Importe no m\xE1ximo 5.000 lan\xE7amentos por vez.");
-  const ok = itens2.map(validarExtrato);
-  let novos = 0;
-  tx(db, () => {
-    const visto = /* @__PURE__ */ new Map();
-    for (const x of ok) {
-      const base = `${x.data}|${x.valor.toFixed(2)}|${x.descricao.toLowerCase()}`;
-      const n7 = (visto.get(base) ?? 0) + 1;
-      visto.set(base, n7);
-      const hash = `${base}#${n7}`;
-      if (row(db, "select id from fin_extrato where hash = ?", hash)) continue;
-      run(db, "insert into fin_extrato (data, descricao, valor, categoria, fonte, hash, criado_em) values (?, ?, ?, ?, ?, ?, ?)", x.data, x.descricao, x.valor, x.valor > 0 ? categoria(x.categoria, true) : categoria(x.categoria, false), fonte, hash, agora);
-      novos++;
-    }
-  });
-  return { novos, repetidos: ok.length - novos };
-}
-function finAddConta(db, agora, entrada) {
-  const c2 = validarConta(entrada, 0);
-  const n7 = c2.recorrenciaMeses ?? 1;
-  const grupo2 = n7 > 1 ? crypto.randomUUID() : null;
-  let criadas = 0;
-  tx(db, () => {
-    for (let k = 0; k < n7; k++) {
-      const venc = somaMeses(c2.vencimento, k);
-      const dup = row(db, "select id from fin_contas where tipo = ? and descricao = ? and vencimento = ? and coalesce(valor, -1) = coalesce(?, -1)", c2.tipo, c2.descricao, venc, c2.valor ?? null);
-      if (dup) continue;
-      run(db, "insert into fin_contas (tipo, descricao, contraparte, categoria, vencimento, valor, pago_em, grupo, obs, criado_em) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", c2.tipo, c2.descricao, c2.contraparte ?? null, c2.categoria, venc, c2.valor ?? null, k === 0 ? c2.pagoEm ?? null : null, grupo2, c2.obs ?? null, agora);
-      criadas++;
-    }
-  });
-  return { criadas };
-}
-function finNovaVenda(db, agora, v) {
-  const cliente = String(v.cliente ?? "").trim().slice(0, 80);
-  if (!cliente) throw new BrainError("invalid", "Informe o nome do cliente.");
-  if (typeof v.valorMensal !== "number" || !(v.valorMensal > 0 && v.valorMensal <= 1e5)) throw new BrainError("invalid", "O valor da mensalidade \xE9 um n\xFAmero positivo.");
-  if (!DATA2.test(String(v.inicio))) throw new BrainError("invalid", "A data da venda precisa ser AAAA-MM-DD.");
-  const recorrente = v.recorrente !== false;
-  const meses = v.mesesPrevistos ?? 11;
-  if (!Number.isInteger(meses) || meses < 0 || meses > 59) throw new BrainError("invalid", "Meses previstos: de 0 a 59.");
-  const setup = v.taxaSetup ? r26(Number(v.taxaSetup)) : 0;
-  if (setup < 0 || !Number.isFinite(setup)) throw new BrainError("invalid", "A taxa de implementa\xE7\xE3o \xE9 um n\xFAmero positivo.");
-  const valor = r26(v.valorMensal);
-  const parcelas = v.parcelas && v.parcelas.length ? v.parcelas : [{ valor, pagoEm: null, vencimento: v.inicio }];
-  if (parcelas.length > 12) throw new BrainError("invalid", "No m\xE1ximo 12 parcelas no primeiro m\xEAs.");
-  for (const [i, p] of parcelas.entries()) {
-    if (typeof p.valor !== "number" || !(p.valor > 0)) throw new BrainError("invalid", `Parcela ${i + 1}: valor inv\xE1lido.`);
-    if (p.pagoEm != null && p.pagoEm !== "" && !DATA2.test(String(p.pagoEm))) throw new BrainError("invalid", `Parcela ${i + 1}: data de pagamento inv\xE1lida.`);
-    if (p.vencimento != null && p.vencimento !== "" && !DATA2.test(String(p.vencimento))) throw new BrainError("invalid", `Parcela ${i + 1}: vencimento inv\xE1lido.`);
-  }
-  const somaP = r26(parcelas.reduce((t, p) => t + p.valor, 0));
-  if (Math.abs(somaP - valor) > 9e-3) throw new BrainError("invalid", `As parcelas somam R$ ${somaP.toFixed(2)}, mas o valor \xE9 R$ ${valor.toFixed(2)}.`);
-  if (recorrente && row(db, "select 1 as x from subscriptions where source = 'manual' and lower(label) = lower(?) and status = 'active'", cliente)) throw new BrainError("invalid", `J\xE1 existe um cliente "${cliente}" no MRR. Use outro nome ou remova o anterior.`);
-  let contas = 0;
-  tx(db, () => {
-    const ins = (descricao, cat, venc, val, pago, grupo2, obs) => {
-      run(db, "insert into fin_contas (tipo, descricao, contraparte, categoria, vencimento, valor, pago_em, grupo, obs, criado_em) values ('receber', ?, ?, ?, ?, ?, ?, ?, ?, ?)", descricao, cliente, cat, venc, val, pago, grupo2, obs, agora);
-      contas++;
-    };
-    const n7 = parcelas.length;
-    parcelas.forEach((p, i) => {
-      const pago = p.pagoEm ? String(p.pagoEm) : null;
-      const venc = p.vencimento ? String(p.vencimento) : pago ?? v.inicio;
-      ins(n7 > 1 ? `${cliente}: mensalidade 1 (parcela ${i + 1}/${n7})` : `${cliente}: mensalidade 1`, recorrente ? "Recorr\xEAncia (Mensalidade)" : "Outras Receitas", venc, p.valor, pago, null, p.nota ? String(p.nota).slice(0, 200) : null);
-    });
-    if (setup > 0) ins(`${cliente}: implementa\xE7\xE3o`, "Implementa\xE7\xE3o/Setup", v.inicio, setup, v.taxaSetupPaga ? v.inicio : null, null, null);
-    if (recorrente) {
-      const grupo2 = crypto.randomUUID();
-      for (let k = 1; k <= meses; k++) ins(`${cliente}: mensalidade ${k + 1}`, "Recorr\xEAncia (Mensalidade)", somaMeses(v.inicio, k), valor, null, grupo2, null);
-      const id = `manual-${crypto.randomUUID().slice(0, 8)}`;
-      run(db, "insert into subscriptions (source, external_id, label, list_price_brl, effective_price_brl, discount_ends_at, status, origin, updated_at) values ('manual', ?, ?, ?, ?, null, 'active', 'informado', ?)", id, cliente, valor, valor, agora);
-    }
-  });
-  conciliar(db);
-  return { contas, mrr: recorrente };
-}
-function finPagarConta(db, id, pagoEm, valor) {
-  if (!DATA2.test(pagoEm)) throw new BrainError("invalid", "A data precisa ser AAAA-MM-DD.");
-  const c2 = row(db, "select id, valor from fin_contas where id = ?", id);
-  if (!c2) throw new BrainError("not_found", "Conta n\xE3o encontrada.");
-  if (valor !== void 0 && (!Number.isFinite(valor) || valor <= 0)) throw new BrainError("invalid", "O valor \xE9 um n\xFAmero positivo.");
-  run(db, "update fin_contas set pago_em = ?, valor = ? where id = ?", pagoEm, valor !== void 0 ? r26(valor) : c2.valor, id);
-  conciliar(db);
-}
-function finDesfazerPagamento(db, id) {
-  const c2 = row(db, "select extrato_id from fin_contas where id = ?", id);
-  if (!c2) throw new BrainError("not_found", "Conta n\xE3o encontrada.");
-  tx(db, () => {
-    if (c2.extrato_id) run(db, "update fin_extrato set conta_id = null where id = ?", c2.extrato_id);
-    run(db, "update fin_contas set pago_em = null, extrato_id = null where id = ?", id);
-  });
-}
-function finRemoverConta(db, id) {
-  const c2 = row(db, "select extrato_id from fin_contas where id = ?", id);
-  if (!c2) throw new BrainError("not_found", "Conta n\xE3o encontrada.");
-  tx(db, () => {
-    if (c2.extrato_id) run(db, "update fin_extrato set conta_id = null where id = ?", c2.extrato_id);
-    run(db, "delete from fin_contas where id = ?", id);
-  });
-}
-function conciliar(db) {
-  const ext = rows(db, "select id, data, valor from fin_extrato where conta_id is null order by data, id");
-  const contas = rows(db, "select id, tipo, valor, coalesce(pago_em, vencimento) as ref, case when pago_em is null then 0 else 1 end as pago from fin_contas where extrato_id is null and valor is not null");
-  const usadas = /* @__PURE__ */ new Set();
-  let n7 = 0;
-  tx(db, () => {
-    for (const e of ext) {
-      const tipo = e.valor > 0 ? "receber" : "pagar";
-      let melhor = null;
-      let dist = Infinity;
-      for (const c2 of contas) {
-        if (usadas.has(c2.id) || c2.tipo !== tipo || Math.round(c2.valor * 100) !== Math.round(Math.abs(e.valor) * 100)) continue;
-        const d = Math.abs(diaMs(c2.ref) - diaMs(e.data)) / DIA2;
-        if (d <= 7 && d < dist) {
-          melhor = c2;
-          dist = d;
-        }
-      }
-      if (!melhor) continue;
-      usadas.add(melhor.id);
-      run(db, "update fin_contas set extrato_id = ?, pago_em = coalesce(pago_em, ?) where id = ?", e.id, e.data, melhor.id);
-      run(db, "update fin_extrato set conta_id = ? where id = ?", melhor.id, e.id);
-      n7++;
-    }
-  });
-  return n7;
-}
-var IGNORAR = "Ignorar";
-var ignorado = (e) => (e.categoria ?? "").trim().toLowerCase() === "ignorar";
-function finIgnorarExtrato(db, id, ignorar) {
-  const e = row(db, "select categoria, valor from fin_extrato where id = ?", id);
-  if (!e) throw new BrainError("not_found", "Lan\xE7amento n\xE3o encontrado.");
-  run(db, "update fin_extrato set categoria = ? where id = ?", ignorar ? IGNORAR : e.valor > 0 ? "Outras Receitas" : "Outras Despesas", id);
-}
-function finClassificarExtrato(db, id, cat, descricao) {
-  const e = row(db, "select valor from fin_extrato where id = ?", id);
-  if (!e) throw new BrainError("not_found", "Lan\xE7amento n\xE3o encontrado.");
-  const c2 = categoria(cat, e.valor > 0);
-  run(db, "update fin_extrato set categoria = ? where id = ?", c2, id);
-  if (descricao && descricao.trim()) run(db, "update fin_extrato set descricao = ? where id = ?", descricao.trim().slice(0, 200), id);
-}
-var subsDe = (db) => rows(db, "select source, external_id, professional_id, label, list_price_brl, effective_price_brl, discount_ends_at, status from subscriptions");
-var nomesStripe = (db) => {
-  const m = {};
-  for (const x of faturasStripe(db)) if (x.cliente_id) m[x.cliente_id] = x.nome;
-  return m;
-};
-function movimentosFin(ext, contas) {
-  const entradas = ext.filter((e) => e.valor > 0 && !ignorado(e)).map((e) => ({ data: e.data, valor: e.valor, cat: categoria(e.categoria, true), desc: e.descricao, origem: "Extrato Inter", ref: `extrato:${e.id}`, conciliado: e.conta_id !== null }));
-  const despesas = [
-    ...contas.filter((c2) => c2.tipo === "pagar" && c2.pago_em && c2.valor).map((c2) => ({ data: c2.pago_em, valor: c2.valor, cat: categoria(c2.categoria, false), desc: c2.descricao, origem: c2.extrato_id === null ? "Conta paga (fora do Inter)" : "Conta paga", ref: `conta:${c2.id}`, conciliado: c2.extrato_id !== null })),
-    ...ext.filter((e) => e.valor < 0 && e.conta_id === null && !ignorado(e)).map((e) => ({ data: e.data, valor: -e.valor, cat: categoria(e.categoria, false), desc: e.descricao, origem: "Extrato Inter (sem conta)", ref: `extrato:${e.id}`, conciliado: false }))
-  ];
-  for (const c2 of contas)
-    if (c2.tipo === "receber" && c2.pago_em && c2.valor && c2.extrato_id === null)
-      entradas.push({ data: c2.pago_em, valor: c2.valor, cat: categoria(c2.categoria, true), desc: c2.descricao, origem: "Recebido fora do Inter", ref: `conta:${c2.id}`, conciliado: false });
-  return { entradas, despesas };
-}
-function movimentosCompetencia(ext, contas, hoje, faturas = [], subs = [], nomes = {}) {
-  const sit = (c2) => c2.pago_em ? "pago" : c2.vencimento < hoje ? "atrasado" : "a vencer";
-  const entradas = [
-    ...contas.filter((c2) => c2.tipo === "receber" && c2.valor && !(faturas.length && /stripe/i.test(c2.descricao)) && !(mesDe(c2.vencimento) === mesDe(hoje) && categoria(c2.categoria, true) === "Recorr\xEAncia (Mensalidade)")).map((c2) => ({ data: c2.vencimento, valor: c2.valor, cat: categoria(c2.categoria, true), desc: c2.descricao, origem: c2.grupo ? "Recorr\xEAncia / venda" : "Conta a receber", ref: `conta:${c2.id}`, conciliado: c2.extrato_id !== null, situacao: sit(c2) })),
-    // Mês corrente: a receita recorrente é o que está vendido e ativo (o valor de cada assinatura), pago ou não, parcelado ou não.
-    ...subs.filter(isActive).map((s2) => ({ data: `${mesDe(hoje)}-01`, valor: s2.effective_price_brl, cat: "Recorr\xEAncia (Mensalidade)", desc: nomes[s2.label ?? ""] ?? s2.label ?? s2.external_id, origem: `Assinatura ativa (${s2.source})`, ref: `sub:${s2.source}:${s2.external_id}`, conciliado: true, situacao: "vendido" })),
-    ...faturas.filter((x) => mesDe(x.data) !== mesDe(hoje)).map((x) => ({ data: x.data, valor: x.valor, cat: "Recorr\xEAncia (Mensalidade)", desc: `${x.nome} (Stripe)`, origem: "Fatura paga no Stripe", ref: `stripe:${x.id}`, conciliado: true, situacao: "pago" })),
-    ...ext.filter((e) => e.valor > 0 && e.fonte === "avulso" && e.conta_id === null && !ignorado(e)).map((e) => ({ data: e.data, valor: e.valor, cat: categoria(e.categoria, true), desc: e.descricao, origem: "Lan\xE7amento avulso", ref: `extrato:${e.id}`, conciliado: true, situacao: "avulso" }))
-  ];
-  const despesas = [
-    ...contas.filter((c2) => c2.tipo === "pagar" && c2.valor).map((c2) => ({ data: c2.vencimento, valor: c2.valor, cat: categoria(c2.categoria, false), desc: c2.descricao, origem: c2.grupo ? "Recorr\xEAncia" : "Conta a pagar", ref: `conta:${c2.id}`, conciliado: c2.extrato_id !== null, situacao: sit(c2) })),
-    ...ext.filter((e) => e.valor < 0 && e.conta_id === null && !ignorado(e)).map((e) => ({ data: e.data, valor: -e.valor, cat: categoria(e.categoria, false), desc: e.descricao, origem: e.fonte === "avulso" ? "Lan\xE7amento avulso" : "Extrato Inter (sem conta)", ref: `extrato:${e.id}`, conciliado: false, situacao: "extrato" }))
-  ];
-  return { entradas, despesas };
-}
-function finDetalhe(db, agora, linha, mes2, base = "competencia") {
-  const ext = rows(db, "select id, data, descricao, valor, categoria, conta_id, fonte from fin_extrato order by data, id");
-  const contas = rows(db, "select id, tipo, descricao, contraparte, categoria, vencimento, valor, pago_em, extrato_id, grupo, obs from fin_contas order by vencimento, id");
-  const { entradas, despesas } = base === "caixa" ? movimentosFin(ext, contas) : movimentosCompetencia(ext, contas, brtDay(agora), faturasStripe(db), subsDe(db), nomesStripe(db));
-  const limpo = linha.replace(/^\(-\)\s*/, "");
-  const lista2 = mes2.split(",").filter(Boolean);
-  const noMes = (l) => l.filter((m) => lista2.includes(mesDe(m.data)));
-  let itens2;
-  let lado;
-  if (limpo === "Receita bruta") {
-    itens2 = noMes(entradas);
-    lado = "entrada";
-  } else if (limpo === "Receita l\xEDquida") {
-    itens2 = [...noMes(entradas), ...noMes(despesas).filter((m) => m.cat === "Impostos e Taxas").map((m) => ({ ...m, valor: -m.valor }))];
-    lado = "mista";
-  } else if (limpo === "Despesas") {
-    itens2 = noMes(despesas);
-    lado = "saida";
-  } else if (limpo === "Saldo Inter") {
-    itens2 = ext.map((e) => ({ data: e.data, valor: e.valor, cat: e.categoria ?? "", desc: e.descricao, origem: "Extrato Inter", ref: `extrato:${e.id}`, conciliado: e.conta_id !== null }));
-    lado = "mista";
-  } else if (limpo === "Fora do Inter") {
-    itens2 = contas.filter((c2) => c2.tipo === "pagar" && c2.pago_em && c2.valor && c2.extrato_id === null).map((c2) => ({ data: c2.pago_em, valor: c2.valor, cat: categoria(c2.categoria, false), desc: c2.descricao, origem: "Pago fora do Inter", ref: `conta:${c2.id}`, conciliado: false }));
-    lado = "saida";
-  } else if (limpo === "Resultado") {
-    itens2 = [...noMes(entradas), ...noMes(despesas).map((m) => ({ ...m, valor: -m.valor }))];
-    lado = "mista";
-  } else if (CATEGORIAS_RECEITA.includes(limpo)) {
-    itens2 = noMes(entradas).filter((m) => m.cat === limpo);
-    lado = "entrada";
-  } else {
-    itens2 = noMes(despesas).filter((m) => m.cat === limpo);
-    lado = "saida";
-  }
-  itens2.sort((a, b) => a.data < b.data ? 1 : -1);
-  return { linha, mes: mes2, base, lado, total: r26(itens2.reduce((s2, m) => s2 + m.valor, 0)), itens: itens2 };
-}
-function finPainel(db, agora) {
-  const hoje = brtDay(agora);
-  const mesRef = mesDe(hoje);
-  gerarCobrancas(db, agora);
-  const ext = rows(db, "select id, data, descricao, valor, categoria, conta_id, fonte from fin_extrato order by data, id");
-  const contas = rows(db, "select id, tipo, descricao, contraparte, categoria, vencimento, valor, pago_em, extrato_id, grupo, obs from fin_contas order by vencimento, id");
-  const cfg = finConfig(db);
-  const view = (c2) => ({
-    id: c2.id,
-    tipo: c2.tipo,
-    descricao: c2.descricao,
-    contraparte: c2.contraparte,
-    categoria: c2.categoria,
-    vencimento: c2.vencimento,
-    valor: c2.valor,
-    pagoEm: c2.pago_em,
-    foraDoInter: c2.pago_em !== null && c2.extrato_id === null,
-    status: c2.pago_em ? "pago" : c2.vencimento < hoje ? "atrasado" : "pendente",
-    recorrente: c2.grupo !== null,
-    cobranca: c2.grupo !== null && c2.grupo.startsWith("cob:"),
-    obs: c2.obs
-  });
-  const saldoInter = r26(ext.reduce((s2, e) => s2 + e.valor, 0));
-  const ultimo = ext.length ? ext[ext.length - 1].data : null;
-  const { entradas, despesas } = movimentosFin(ext, contas);
-  const comp = movimentosCompetencia(ext, contas, hoje, faturasStripe(db), subsDe(db), nomesStripe(db));
-  const meses = (n7) => {
-    const out = [];
-    for (let i = n7 - 1; i >= 0; i--) out.push(mesDe(somaMeses(`${mesRef}-01`, -i)));
-    return out;
-  };
-  const soma3 = (l, mes2, cat) => r26(l.filter((m) => mesDe(m.data) === mes2 && (!cat || m.cat === cat)).reduce((s2, m) => s2 + m.valor, 0));
-  const serie = meses(6).map((m) => ({ mes: m, entradas: soma3(entradas, m), saidas: soma3(despesas, m), resultado: r26(soma3(entradas, m) - soma3(despesas, m)) }));
-  const atual = serie[serie.length - 1];
-  const mDre = meses(12);
-  const linha = (label, tipo, f) => ({ label, tipo, valores: mDre.map(f) });
-  const recBruta = (m) => soma3(comp.entradas, m);
-  const imp = (m) => soma3(comp.despesas, m, "Impostos e Taxas");
-  const dre = {
-    meses: mDre.map(nomeMes),
-    linhas: [
-      ...CATEGORIAS_RECEITA.map((c2) => linha(c2, "receita", (m) => soma3(comp.entradas, m, c2))),
-      linha("Receita bruta", "total", recBruta),
-      linha("(-) Impostos e Taxas", "despesa", imp),
-      linha("Receita l\xEDquida", "total", (m) => r26(recBruta(m) - imp(m))),
-      ...CATEGORIAS_DESPESA.filter((c2) => c2 !== "Impostos e Taxas").map((c2) => linha(`(-) ${c2}`, "despesa", (m) => soma3(comp.despesas, m, c2))),
-      linha("Resultado", "total", (m) => r26(recBruta(m) - soma3(comp.despesas, m)))
-    ]
-  };
-  const fechados = meses(4).slice(0, 3).filter((m) => soma3(despesas, m) > 0 || soma3(entradas, m) > 0);
-  const despesaMedia = fechados.length ? r26(fechados.reduce((s2, m) => s2 + soma3(despesas, m), 0) / fechados.length) : 0;
-  const mesesDeCaixa = despesaMedia > 0 ? Math.round(saldoInter / despesaMedia * 10) / 10 : null;
-  const subs = rows(db, "select source, external_id, professional_id, label, list_price_brl, effective_price_brl, discount_ends_at, status from subscriptions");
-  const { total: mrr } = mrrBySource(subs);
-  const ativos = subs.filter(isActive).length;
-  const pendentes = contas.filter((c2) => !c2.pago_em).map(view);
-  const aPagar = pendentes.filter((c2) => c2.tipo === "pagar");
-  const aReceber = pendentes.filter((c2) => c2.tipo === "receber");
-  const em30 = brtDay(agora + 30 * DIA2);
-  const soma30 = (l) => r26(l.filter((c2) => c2.vencimento <= em30).reduce((s2, c2) => s2 + (c2.valor ?? 0), 0));
-  const foraMes = contas.filter((c2) => c2.tipo === "pagar" && c2.pago_em && c2.extrato_id === null && mesDe(c2.pago_em) === mesRef).reduce((s2, c2) => s2 + (c2.valor ?? 0), 0);
-  const foraTotal = contas.filter((c2) => c2.tipo === "pagar" && c2.pago_em && c2.extrato_id === null).reduce((s2, c2) => s2 + (c2.valor ?? 0), 0);
-  const alertas = [];
-  const brl6 = (n7) => n7.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-  const atrasPagar = aPagar.filter((c2) => c2.status === "atrasado");
-  if (atrasPagar.length) alertas.push({ id: "pagar-atrasado", tom: "critico", titulo: `${atrasPagar.length} conta${atrasPagar.length > 1 ? "s" : ""} a pagar vencida${atrasPagar.length > 1 ? "s" : ""}`, detalhe: `${brl6(atrasPagar.reduce((s2, c2) => s2 + (c2.valor ?? 0), 0))} em aberto: ${atrasPagar.slice(0, 3).map((c2) => c2.descricao).join(", ")}.` });
-  const em7 = brtDay(agora + 7 * DIA2);
-  const prox7 = aPagar.filter((c2) => c2.status === "pendente" && c2.vencimento <= em7);
-  if (prox7.length) alertas.push({ id: "pagar-7d", tom: "atencao", titulo: `${prox7.length} conta${prox7.length > 1 ? "s" : ""} vence${prox7.length > 1 ? "m" : ""} em 7 dias`, detalhe: `${brl6(prox7.reduce((s2, c2) => s2 + (c2.valor ?? 0), 0))}: ${prox7.slice(0, 3).map((c2) => `${c2.descricao} (${c2.vencimento.slice(8)}/${c2.vencimento.slice(5, 7)})`).join(", ")}.` });
-  const atrasReceber = aReceber.filter((c2) => c2.status === "atrasado");
-  if (atrasReceber.length) alertas.push({ id: "receber-atrasado", tom: "atencao", titulo: `${atrasReceber.length} recebimento${atrasReceber.length > 1 ? "s" : ""} atrasado${atrasReceber.length > 1 ? "s" : ""}`, detalhe: `${atrasReceber.slice(0, 3).map((c2) => c2.descricao).join(", ")}. Se j\xE1 caiu no Inter, importe o extrato para conciliar.` });
-  const mesAnt = mesDe(somaMeses(`${mesRef}-01`, -1));
-  const guiaPaga = contas.some((c2) => c2.tipo === "pagar" && c2.categoria === "Impostos e Taxas" && c2.pago_em && mesDe(c2.pago_em) === mesRef);
-  const recAnt = soma3(entradas, mesAnt);
-  if (!guiaPaga && recAnt > 0) {
-    const dia5 = Number(hoje.slice(8));
-    alertas.push({ id: "guia-simples", tom: dia5 > 20 ? "critico" : "atencao", titulo: dia5 > 20 ? "Guia do Simples sem pagamento lan\xE7ado" : `Guia do Simples vence dia 20 (${20 - dia5 >= 0 ? `faltam ${20 - dia5} dias` : "hoje"})`, detalhe: `Referente a ${nomeMes(mesAnt)}. Estimativa ${brl6(r26(recAnt * cfg.aliquotaImpostos))} (${Math.round(cfg.aliquotaImpostos * 100)}% de ${brl6(recAnt)}); o valor real sai do PGDAS.` });
-  }
-  if (mesesDeCaixa !== null && mesesDeCaixa < 3) alertas.push({ id: "caixa-baixo", tom: mesesDeCaixa < 1.5 ? "critico" : "atencao", titulo: `Caixa cobre ${mesesDeCaixa.toLocaleString("pt-BR")} ${mesesDeCaixa === 1 ? "m\xEAs" : "meses"} de despesa`, detalhe: `Saldo do Inter ${brl6(saldoInter)} contra despesa m\xE9dia de ${brl6(despesaMedia)} por m\xEAs.` });
-  if (foraMes > 0) alertas.push({ id: "fora-inter", tom: "info", titulo: `${brl6(r26(foraMes))} pagos fora do Inter neste m\xEAs`, detalhe: "Despesa paga no cart\xE3o ou do bolso. Entra no resultado, mas n\xE3o mexe no saldo do Inter: acompanhe o que voc\xEA precisa repor." });
-  if (ultimo && (agora - diaMs(ultimo)) / DIA2 > 7) alertas.push({ id: "extrato-velho", tom: "info", titulo: "Extrato do Inter desatualizado", detalhe: `O \xFAltimo lan\xE7amento \xE9 de ${ultimo.slice(8)}/${ultimo.slice(5, 7)}. Importe o extrato recente para o saldo e a concilia\xE7\xE3o refletirem o banco.` });
-  const fechadosSemImposto = meses(4).slice(0, 3).filter((m) => soma3(despesas, m) > 0);
-  const custoAuto = fechadosSemImposto.length ? r26(fechadosSemImposto.reduce((t, m) => t + soma3(despesas, m) - soma3(despesas, m, "Impostos e Taxas"), 0) / fechadosSemImposto.length) : 0;
-  const premissas = finPremissas(db, custoAuto);
-  const metaPol = row(db, "select value from policies where key = 'mrr_goal'");
-  let meta = { valor: 1200, data: "31/12/2026" };
-  try {
-    const j2 = metaPol ? JSON.parse(metaPol.value) : null;
-    if (j2 && typeof j2.value === "number" && j2.value > 0) meta = { valor: j2.value, data: j2.date ?? meta.data };
-  } catch {
-  }
-  const projecao = projetar(r26(mrr), saldoInter, mesRef, premissas, meta.valor);
-  const hist = rows(db, "select day, mrr_brl from mrr_daily order by day");
-  const porDia = /* @__PURE__ */ new Map();
-  for (const h of hist) porDia.set(h.day, (porDia.get(h.day) ?? 0) + h.mrr_brl);
-  const mrrSerie = [...porDia.entries()].map(([day, total]) => ({ day, total: r26(total) }));
-  const tres = meses(4).slice(0, 3);
-  const gastoMkt = tres.reduce((t, m) => t + soma3(despesas, m, "Marketing e Vendas"), 0);
-  const ind = indicadores({ mrr, clientes: ativos, mrrSerie, hoje, entradasMes: atual.entradas, resultadoMes: atual.resultado, churn: premissas.churn, meta, gastoMarketing3m: gastoMkt, clientesNovos3m: null });
-  const desde = brtDay(agora - 90 * DIA2);
-  let acc = 0;
-  const saldoPorDia = /* @__PURE__ */ new Map();
-  for (const e of ext) {
-    acc += e.valor;
-    saldoPorDia.set(e.data, r26(acc));
-  }
-  const saldoSerie = [];
-  let ult = 0;
-  for (let t = Date.parse(`${desde}T12:00:00Z`), fim = Date.parse(`${hoje}T12:00:00Z`); t <= fim; t += DIA2) {
-    const d = new Date(t).toISOString().slice(0, 10);
-    if (d < (ext[0]?.data ?? "9999")) continue;
-    ult = saldoPorDia.get(d) ?? ult;
-    if (!saldoPorDia.has(d) && saldoSerie.length === 0) ult = [...saldoPorDia.entries()].filter(([k]) => k < d).map(([, v]) => v).pop() ?? 0;
-    saldoSerie.push({ data: d, saldo: ult });
-  }
-  const despesasPorCategoria = CATEGORIAS_DESPESA.map((c2) => ({ categoria: c2, mes: soma3(despesas, mesRef, c2), tresMeses: r26(tres.reduce((t, m) => t + soma3(despesas, m, c2), 0) / 3) })).filter((x) => x.mes > 0 || x.tresMeses > 0).sort((a, b) => b.mes - a.mes || b.tresMeses - a.tresMeses);
-  const fluxo = (() => {
-    const ini = brtDay(agora - 30 * DIA2);
-    const fim = brtDay(agora + 150 * DIA2);
-    const mov = /* @__PURE__ */ new Map();
-    const slot = (d) => {
-      let m = mov.get(d);
-      if (!m) {
-        m = { e: 0, s: 0, itens: [] };
-        mov.set(d, m);
-      }
-      return m;
-    };
-    for (const e of ext) if (e.data >= ini && e.data <= hoje && !ignorado(e)) {
-      const m = slot(e.data);
-      if (e.valor >= 0) m.e += e.valor;
-      else m.s += -e.valor;
-      m.itens.push({ descricao: e.descricao, valor: e.valor, data: e.data, previsto: false });
-    }
-    for (const c2 of contas) {
-      if (c2.pago_em || !c2.valor) continue;
-      const d = c2.vencimento < hoje ? hoje : c2.vencimento;
-      if (d > fim) continue;
-      const m = slot(d);
-      if (c2.tipo === "receber") m.e += c2.valor;
-      else m.s += c2.valor;
-      m.itens.push({ descricao: `${c2.descricao}${c2.vencimento < hoje ? " (atrasada)" : ""}`, valor: c2.tipo === "receber" ? c2.valor : -c2.valor, data: d, previsto: true });
-    }
-    let saldo = r26(ext.filter((e) => e.data < ini && !ignorado(e)).reduce((t, e) => t + e.valor, 0));
-    const dias2 = [];
-    for (let t = Date.parse(`${ini}T12:00:00Z`), f = Date.parse(`${fim}T12:00:00Z`); t <= f; t += DIA2) {
-      const d = new Date(t).toISOString().slice(0, 10);
-      const m = mov.get(d);
-      saldo = r26(saldo + (m ? m.e - m.s : 0));
-      dias2.push({ data: d, entradas: r26(m?.e ?? 0), saidas: r26(m?.s ?? 0), saldo, projetado: d > hoje, itens: m ? m.itens.slice(0, 60) : [] });
-    }
-    const fut = dias2.filter((x) => x.data >= hoje);
-    const menor = fut.length ? fut.reduce((a, b) => b.saldo < a.saldo ? b : a) : null;
-    return {
-      dias: dias2,
-      saldoHoje: saldoInter,
-      menorSaldo: menor ? { data: menor.data, valor: menor.saldo } : null,
-      negativoEm: fut.find((x) => x.saldo < 0)?.data ?? null,
-      notas: [
-        "O passado vem do extrato do Inter; o futuro soma o saldo com as contas a pagar e a receber em aberto, no dia do vencimento. Atrasadas entram hoje.",
-        "Mensalidades do Stripe e clientes sem cobran\xE7a cadastrada n\xE3o entram no futuro: cadastre a cobran\xE7a recorrente para aparecerem.",
-        "A guia do Simples s\xF3 entra depois de lan\xE7ada como conta a pagar."
-      ]
-    };
-  })();
-  if (fluxo.negativoEm) alertas.unshift({ id: "caixa-negativo", tom: "critico", titulo: `Caixa fica negativo em ${fluxo.negativoEm.slice(8)}/${fluxo.negativoEm.slice(5, 7)}`, detalhe: `Com as contas em aberto, o saldo do Inter cai a ${brl6(fluxo.menorSaldo?.valor ?? 0)}. Veja a aba Fluxo de caixa.` });
-  return {
-    agora,
-    hoje,
-    mesRef,
-    vazio: ext.length === 0 && contas.length === 0,
-    kpis: {
-      saldoInter,
-      ultimoLancamento: ultimo,
-      entradasMes: atual.entradas,
-      saidasMes: atual.saidas,
-      resultadoMes: atual.resultado,
-      mrr: r26(mrr),
-      clientesAtivos: ativos,
-      ticketMedio: ativos ? r26(mrr / ativos) : null,
-      mesesDeCaixa,
-      despesaMediaMensal: despesaMedia,
-      pagoForaDoInterMes: r26(foraMes),
-      pagoForaDoInterTotal: r26(foraTotal),
-      aPagar30d: soma30(aPagar),
-      aReceber30d: soma30(aReceber)
-    },
-    serie,
-    dre,
-    aPagar,
-    aReceber,
-    pagasRecentes: contas.filter((c2) => c2.pago_em).map(view).sort((a, b) => String(b.pagoEm).localeCompare(String(a.pagoEm))).slice(0, 12),
-    extratoRecente: [...ext].reverse().slice(0, 15).map((e) => ({ id: e.id, data: e.data, descricao: e.descricao, valor: e.valor, categoria: e.categoria, conciliado: e.conta_id !== null, manual: e.fonte === "avulso" })),
-    lancamentosManuais: ext.filter((e) => e.fonte === "avulso").reverse().slice(0, 15).map((e) => ({ id: e.id, data: e.data, descricao: e.descricao, valor: e.valor, categoria: e.categoria, conciliado: e.conta_id !== null, manual: true })),
-    // Só saídas: entrada sem conta é normal (mensalidade que não tem conta a receber cadastrada).
-    semConciliar: ext.filter((e) => e.valor < 0 && e.conta_id === null && !ignorado(e)).length,
-    alertas,
-    config: cfg,
-    fluxo,
-    premissas,
-    cobrancas: finCobrancas(db),
-    saldoSerie,
-    despesasPorCategoria,
-    projecao,
-    indicadores: ind,
-    categoriasDespesa: CATEGORIAS_DESPESA,
-    categoriasReceita: CATEGORIAS_RECEITA
-  };
-}
-
 // packages/core/src/leitura.ts
 var SISTEMA3 = `Voc\xEA \xE9 o analista de crescimento da Synapsa, plataforma para psic\xF3logos e cl\xEDnicas no Brasil. Fala com o Felipe, fundador. Escreva em portugu\xEAs, direto, sem enrola\xE7\xE3o, sem corporativ\xEAs.
 Posicionamento: ecossistema de desenvolvimento profissional do psic\xF3logo, e para cl\xEDnicas centralizar a opera\xE7\xE3o e tirar processo manual. Nunca sugira o \xE2ngulo de abandono de paciente, ades\xE3o ou acompanhamento entre sess\xF5es.
@@ -9631,8 +9831,8 @@ function lerResposta(txt) {
 }
 async function gerarLeitura(brain2, env, f = fetch, opt = {}) {
   if (brain2.killed()) return null;
-  const dia5 = brtDay(brain2.clock());
-  if (!opt.forcar && row(brain2.db, "select 1 as x from leituras where dia = ?", dia5)) return null;
+  const dia6 = brtDay(brain2.clock());
+  if (!opt.forcar && row(brain2.db, "select 1 as x from leituras where dia = ?", dia6)) return null;
   const cfg = llmConfig(env, "agent");
   if (!cfg) throw new BrainError("invalid", "Falta a chave do modelo (OPENAI_API_KEY ou ANTHROPIC_API_KEY) nos secrets do Brain.");
   const base = fatos(brain2, env);
@@ -9647,10 +9847,10 @@ ${JSON.stringify(base)}` }], maxTokens: 1200 }, f);
   }
   if (!saida) throw new BrainError("invalid", "O modelo n\xE3o devolveu uma leitura v\xE1lida. Tente de novo.");
   const agora = brain2.clock();
-  run(brain2.db, "insert or replace into leituras (dia, resumo, decisoes, fatos, criado_em) values (?, ?, ?, ?, ?)", dia5, saida.resumo, JSON.stringify(saida.decisoes), JSON.stringify(base), agora);
-  brain2.audit("sistema", "leitura_gerou", dia5);
+  run(brain2.db, "insert or replace into leituras (dia, resumo, decisoes, fatos, criado_em) values (?, ?, ?, ?, ?)", dia6, saida.resumo, JSON.stringify(saida.decisoes), JSON.stringify(base), agora);
+  brain2.audit("sistema", "leitura_gerou", dia6);
   brain2.emit("change");
-  return { dia: dia5, ...saida, criadoEm: agora };
+  return { dia: dia6, ...saida, criadoEm: agora };
 }
 function leituraPainel(brain2) {
   const l = row(brain2.db, "select * from leituras order by dia desc limit 1");
@@ -9869,6 +10069,7 @@ function createHandler(svc) {
       if (req.method === "GET" && url.pathname === "/api/dashboard") return out(200, dashboardData(brain2));
       if (req.method === "GET" && url.pathname === "/api/midia-detalhe") return out(200, midiaDetalhe(brain2, url.searchParams.get("tipo") ?? "", url.searchParams.get("metrica") ?? "", url.searchParams.get("de"), url.searchParams.get("ate")));
       if (req.method === "GET" && url.pathname === "/api/midia") return out(200, midiaPainel(brain2, url.searchParams.get("de"), url.searchParams.get("ate")));
+      if (req.method === "GET" && url.pathname === "/api/financeiro/aquisicao") return out(200, aquisicaoPainel(brain2));
       if (req.method === "GET" && url.pathname === "/api/financeiro") return out(200, finPainel(brain2.db, brain2.clock()));
       if (req.method === "GET" && url.pathname === "/api/financeiro/detalhe") return out(200, finDetalhe(brain2.db, brain2.clock(), url.searchParams.get("linha") ?? "", url.searchParams.get("mes") ?? "", url.searchParams.get("base") === "caixa" ? "caixa" : "competencia"));
       if (req.method === "GET" && url.pathname === "/api/voz") return out(200, { neural: !!svc.env.OPENAI_API_KEY, voz: svc.env.VOZ_JARVIS ?? "onyx" });
@@ -10088,6 +10289,15 @@ function createHandler(svc) {
           if (!Number.isInteger(id) || id < 1) throw new BrainError("invalid", "Falta o id da conta.");
           return id;
         };
+        if (rota === "campanha") return out(200, { id: salvarCampanha(brain2, body) });
+        if (rota === "campanha/remover") {
+          removerCampanha(brain2, idDe());
+          return out(200, { ok: true });
+        }
+        if (rota === "origem") {
+          vincular(brain2, body);
+          return out(200, { ok: true });
+        }
         if (rota === "importar") {
           const resumo2 = {};
           if (body.extrato !== void 0) {
@@ -10293,8 +10503,8 @@ function createHandler(svc) {
       if (url.pathname === "/api/voz/falar") {
         const chave4 = svc.env.OPENAI_API_KEY;
         if (!chave4) return out(501, { error: "Sem OPENAI_API_KEY: uso a voz do navegador." });
-        const texto2 = String(body.texto ?? "").replace(/\s+/g, " ").trim().slice(0, 1200);
-        if (!texto2) throw new BrainError("invalid", "Nada para falar.");
+        const texto3 = String(body.texto ?? "").replace(/\s+/g, " ").trim().slice(0, 1200);
+        if (!texto3) throw new BrainError("invalid", "Nada para falar.");
         const hoje = brtDay(brain2.clock());
         const uso = brain2.policy("voz_uso", { dia: hoje, n: 0 });
         const n7 = uso.dia === hoje ? uso.n : 0;
@@ -10303,7 +10513,7 @@ function createHandler(svc) {
         const r = await (svc.fetch ?? fetch)("https://api.openai.com/v1/audio/speech", {
           method: "POST",
           headers: { authorization: `Bearer ${chave4}`, "content-type": "application/json" },
-          body: JSON.stringify({ model: svc.env.VOZ_MODELO ?? "gpt-4o-mini-tts", voice: svc.env.VOZ_JARVIS ?? "onyx", input: texto2, response_format: "mp3", instructions: "Fale em portugu\xEAs do Brasil, com sotaque natural brasileiro. Tom de s\xF3cio experiente: calmo, direto e caloroso, ritmo de conversa, sem teatralidade." })
+          body: JSON.stringify({ model: svc.env.VOZ_MODELO ?? "gpt-4o-mini-tts", voice: svc.env.VOZ_JARVIS ?? "onyx", input: texto3, response_format: "mp3", instructions: "Fale em portugu\xEAs do Brasil, com sotaque natural brasileiro. Tom de s\xF3cio experiente: calmo, direto e caloroso, ritmo de conversa, sem teatralidade." })
         });
         if (!r.ok) return out(502, { error: `A voz neural falhou (${r.status}): uso a voz do navegador.` });
         brain2.setPolicy("voz_uso", { dia: hoje, n: n7 + 1 });
@@ -10448,17 +10658,17 @@ async function pesquisarWeb(cfg, pergunta, fetchFn = fetch) {
     throw new Error(`Busca na web ${res.status}${body ? `: ${body.slice(0, 160)}` : ""}`);
   }
   const j2 = await res.json();
-  let texto2 = "";
+  let texto3 = "";
   const fontes = /* @__PURE__ */ new Map();
   for (const o of j2.output ?? []) {
     if (o.type !== "message") continue;
     for (const c2 of o.content ?? []) {
-      if (c2.type === "output_text" && c2.text) texto2 += c2.text;
+      if (c2.type === "output_text" && c2.text) texto3 += c2.text;
       for (const a of c2.annotations ?? []) if (a.type === "url_citation" && a.url) fontes.set(a.url.replace(/[?&]utm_[^&]*/g, ""), a.title ?? a.url);
     }
   }
   const cost = costBrl(cfg, { input_tokens: j2.usage?.input_tokens ?? 0, output_tokens: j2.usage?.output_tokens ?? 0 }) + WEB_FEE_BRL;
-  return { texto: texto2.trim() || "A busca n\xE3o devolveu texto.", fontes: [...fontes].slice(0, 8).map(([url, titulo2]) => ({ titulo: titulo2, url })), costBrl: cost };
+  return { texto: texto3.trim() || "A busca n\xE3o devolveu texto.", fontes: [...fontes].slice(0, 8).map(([url, titulo2]) => ({ titulo: titulo2, url })), costBrl: cost };
 }
 var WEB_TOOL = {
   name: "pesquisar_web",
@@ -10467,7 +10677,7 @@ var WEB_TOOL = {
 };
 
 // packages/core/src/jarvis-dados.ts
-var dia4 = (ms2) => ms2 ? new Date(ms2 - 3 * 36e5).toISOString().slice(0, 10) : null;
+var dia5 = (ms2) => ms2 ? new Date(ms2 - 3 * 36e5).toISOString().slice(0, 10) : null;
 function verSeo(brain2, env) {
   const g = gscPainel(brain2, env);
   const a = gaPainel(brain2, env);
@@ -10507,7 +10717,7 @@ function verInstagram(brain2, env) {
     publicacao_automatica: brain2.policy("ig_auto_publicar", false) === true,
     configurado: !!(env.META_SYSTEM_USER_TOKEN && env.META_IG_ID),
     aguardando_sua_aprovacao: ls.filter((l) => l.status === "pendente").length,
-    posts: ls.map((l) => ({ tema: l.tema, pilar: l.pilar, status: l.status, para: dia4(l.agendado_para), publicado_em: dia4(l.publicado_em), link: l.permalink, motivo: l.erro, legenda_inicio: l.legenda.slice(0, 140) }))
+    posts: ls.map((l) => ({ tema: l.tema, pilar: l.pilar, status: l.status, para: dia5(l.agendado_para), publicado_em: dia5(l.publicado_em), link: l.permalink, motivo: l.erro, legenda_inicio: l.legenda.slice(0, 140) }))
   };
 }
 function verPlanejamento(brain2, semana) {
