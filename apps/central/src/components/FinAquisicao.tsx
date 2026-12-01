@@ -149,7 +149,8 @@ export function FinAquisicao() {
           <Kpi r="MRR / ARR" v={brl(s.mrr)} s={`ARR ${brl(s.arr)} · ${s.clientesAtivos} clientes`} />
           <Kpi r="Ticket médio" v={brl(s.ticketMedio)} s="MRR ÷ clientes ativos" />
           <Kpi r="Churn mensal" v={pct(s.churnMensalPct)} s={s.churnMedido ? `Medido: ${s.cancelados90d} cancelamento(s) em 90 dias` : "Das premissas (nenhum cancelamento medido)"} />
-          <Kpi r="LTV por cliente" v={brl(s.ltv)} s={s.vidaMediaMeses ? `Ticket ÷ churn · vida média ${mes(s.vidaMediaMeses)}` : "Ticket ÷ churn"} />
+          <Kpi r="LTV por cliente" v={brl(s.ltv)} s={s.vidaUsadaMeses ? `Ticket × ${mes(s.vidaUsadaMeses)} (teto: histórico da base${s.inicioBase ? ` desde ${dmy(s.inicioBase)}` : ""})` : "Ticket × vida"} />
+          <Kpi r="LTV pela fórmula" v={brl(s.ltvFormula)} s={s.vidaMediaMeses && s.historicoMeses && s.vidaMediaMeses > s.historicoMeses ? `Ticket ÷ churn = ${mes(s.vidaMediaMeses)} de vida. Sem histórico para confirmar` : "Ticket ÷ churn"} cls="muted" />
           <Kpi r="Burn bruto" v={brl(s.burnBruto)} s={s.mesesConsiderados ? `Saídas por mês, média de ${s.mesesConsiderados} mês(es) fechado(s)` : "Sem mês fechado ainda"} />
           <Kpi r="Burn líquido" v={s.burnLiquido === null ? "—" : s.burnLiquido > 0 ? brl(s.burnLiquido) : `+${brl(-s.burnLiquido)}`} s={s.burnLiquido !== null && s.burnLiquido <= 0 ? "Caixa positivo: entra mais do que sai" : "Saídas − entradas por mês"} cls={s.burnLiquido !== null && s.burnLiquido > 0 ? "t-warn" : "t-ok"} />
           <Kpi r="Runway" v={s.runwayMeses === null ? (s.burnLiquido !== null && s.burnLiquido <= 0 ? "Sem burn" : "—") : mes(s.runwayMeses)} s={`Saldo no Inter ${brl(s.saldoInter)}`} />
@@ -164,7 +165,8 @@ export function FinAquisicao() {
           <Kpi r="Gasto em campanhas" v={brl(g.gastoTotal)} />
           <Kpi r="CAC" v={brl(g.cacGeral)} s={`${g.clientesLigados} cliente(s) vindo(s) de campanhas`} />
           <Kpi r="ROI realizado" v={pct(g.roiGeralPct)} s={`Receita ${brl(g.receitaLigada)}`} cls={g.roiGeralPct !== null && g.roiGeralPct < 0 ? "t-crit" : ""} />
-          <Kpi r="LTV : CAC" v={g.ltvCac === null ? "—" : `${g.ltvCac.toLocaleString("pt-BR")}×`} s="LTV por cliente ÷ CAC" />
+          <Kpi r="LTV realizado" v={brl(g.ltvRealizado)} s="Média paga pelos clientes ligados" />
+          <Kpi r="LTV : CAC" v={g.ltvCac === null ? "—" : `${g.ltvCac.toLocaleString("pt-BR")}×`} s="LTV com teto ÷ CAC" />
           <Kpi r="Payback do CAC" v={mes(g.paybackMeses)} s="CAC ÷ ticket médio" />
         </section>
       </section>

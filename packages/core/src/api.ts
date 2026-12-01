@@ -16,7 +16,7 @@ import { marcarWhatsapp } from "./prospeccao-whatsapp";
 import { gscPainelCompleto, sincronizarGsc } from "./gsc";
 import { estadoFrescor } from "./frescor";
 import { receberReels, reelsContexto } from "./reels";
-import { aquisicaoPainel, removerCampanha, salvarCampanha, vincular } from "./fin-aquisicao";
+import { aquisicaoPainel, definirInicioBase, removerCampanha, salvarCampanha, vincular } from "./fin-aquisicao";
 import { configurar as instinctConfigurar, painel as instinctPainel, mover as instinctMover, preparar as instinctPreparar, sincronizar as instinctSincronizar } from "./instinct";
 import { descobrirPropriedades, gaPainel, propriedadesGa, sincronizarGa } from "./ga";
 import { criarLink, planAcao, planPainel } from "./planejamento";
@@ -385,6 +385,7 @@ export function createHandler(svc: Services): (req: Request) => Promise<Response
           return id;
         };
         if (rota === "campanha") return out(200, { id: salvarCampanha(brain, body as never) });
+        if (rota === "inicio-base") { definirInicioBase(brain, (body as { inicio?: unknown }).inicio); return out(200, { ok: true }); }
         if (rota === "campanha/remover") { removerCampanha(brain, idDe()); return out(200, { ok: true }); }
         if (rota === "origem") { vincular(brain, body as never); return out(200, { ok: true }); }
         if (rota === "importar") {

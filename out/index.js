@@ -7558,6 +7558,15 @@ function aquisicaoPainel(brain2) {
   const churnMedido = baseInicial > 0 && cancelados > 0 ? r13(cancelados / baseInicial / 3 * 1e3) / 10 : 0;
   const churnPremissa = fin.premissas.churn;
   const churnUsado = churnMedido > 0 ? churnMedido / 100 : churnPremissa;
+  const configInicio = row(db, "select valor from fin_config where chave = 'primeira_assinatura'")?.valor;
+  const primeiroMrr = row(db, "select min(day) as d from mrr_daily where mrr_brl > 0")?.d ?? null;
+  const primeiraFatura = faturas.map((f) => f.data).sort()[0] ?? null;
+  const valido = (x) => !!x && /^\d{4}-\d{2}-\d{2}/.test(x);
+  const inicioBase = valido(configInicio) ? configInicio.slice(0, 10) : [primeiroMrr, primeiraFatura].filter(valido).map((x) => x.slice(0, 10)).sort()[0] ?? null;
+  const historicoMeses = inicioBase ? mesesDesde(inicioBase, hoje) : null;
+  const vidaFormula = churnUsado > 0 ? 1 / churnUsado : null;
+  const vidaUsada = vidaFormula !== null ? historicoMeses !== null ? Math.min(vidaFormula, historicoMeses) : vidaFormula : historicoMeses;
+  const ltvDe = (ticket, vida) => ticket !== null && vida !== null ? r26(ticket * vida) : null;
   const campanhas = rows(db, "select id, nome, canal, data, gasto, obs from fin_campanhas order by data desc, id desc");
   const vinc = rows(db, "select assinatura, campanha_id, padrao, inicio from fin_origem");
   const ticketGeral = ativas.length ? r26(ativas.reduce((t, s2) => t + s2.effective_price_brl, 0) / ativas.length) : null;
@@ -7580,7 +7589,7 @@ function aquisicaoPainel(brain2) {
       mesesDesdeInicio: mesesDesde(v.inicio, hoje),
       pagamentos,
       receitaRealizada: receita2,
-      ltvProjetado: ticket !== null && churnUsado > 0 ? r26(ticket / churnUsado) : null
+      ltvProjetado: ltvDe(ticket, vidaUsada)
     };
   };
   const porCampanha = campanhas.map((c2) => {
@@ -7590,7 +7599,7 @@ function aquisicaoPainel(brain2) {
     const n7 = clientes2.length;
     const cac = n7 > 0 ? r26(c2.gasto / n7) : null;
     const ticket = n7 > 0 ? r26(clientes2.reduce((t, x) => t + (x.ticket ?? 0), 0) / n7) : null;
-    const ltvProj = ticket !== null && churnUsado > 0 ? r26(ticket / churnUsado) : null;
+    const ltvProj = ltvDe(ticket, vidaUsada);
     return {
       ...c2,
       clientes: n7,
@@ -7611,7 +7620,9 @@ function aquisicaoPainel(brain2) {
   const clientesLigados = porCampanha.reduce((t, c2) => t + c2.clientes, 0);
   const receitaLigada = r26(porCampanha.reduce((t, c2) => t + c2.receitaRealizada, 0));
   const cacGeral = clientesLigados > 0 && gastoTotal > 0 ? r26(gastoTotal / clientesLigados) : null;
-  const ltvGeral = ticketGeral !== null && churnUsado > 0 ? r26(ticketGeral / churnUsado) : null;
+  const ltvGeral = ltvDe(ticketGeral, vidaUsada);
+  const ltvFormula = ltvDe(ticketGeral, vidaFormula);
+  const ltvRealizado = clientesLigados > 0 ? r26(receitaLigada / clientesLigados) : null;
   const fechados = fin.serie.slice(-4, -1).filter((m) => m.entradas > 0 || m.saidas > 0);
   const media2 = (f) => fechados.length ? r26(fechados.reduce((t, m) => t + f(m), 0) / fechados.length) : null;
   const burnBruto = media2((m) => m.saidas);
@@ -7627,6 +7638,7 @@ function aquisicaoPainel(brain2) {
   else notas.push(`Churn medido: ${cancelados} cancelamento(s) em 90 dias sobre ${baseInicial} assinatura(s), ${r13(churnMedido)}% ao m\xEAs.`);
   if (clientesLigados && clientesLigados < AMOSTRA_MINIMA) notas.push(`S\xF3 ${clientesLigados} cliente(s) ligado(s) a campanhas: CAC, ROI e LTV por campanha ainda s\xE3o anedota. Contam como indicador a partir de ${AMOSTRA_MINIMA} clientes por campanha.`);
   if (!campanhas.length) notas.push("Cadastre uma campanha (webinar, an\xFAncio, evento) e ligue os clientes que vieram dela para calcular CAC e ROI.");
+  if (historicoMeses !== null && vidaFormula !== null && vidaFormula > historicoMeses) notas.push(`LTV com teto: o churn sugere vida m\xE9dia de ${r13(vidaFormula)} meses, mas a base tem s\xF3 ${historicoMeses} meses de hist\xF3rico (desde ${inicioBase}). O LTV usa ${historicoMeses} meses; o valor pela f\xF3rmula (ticket \xF7 churn) fica como refer\xEAncia e s\xF3 vale com cliente que tenha esse tempo de casa.`);
   notas.push("O gasto da campanha \xE9 informado aqui e n\xE3o \xE9 lan\xE7ado no caixa, para n\xE3o contar duas vezes. Se ele j\xE1 passou pelo extrato, ele j\xE1 est\xE1 na despesa de Marketing e Vendas.");
   notas.push("Receita realizada = pagamentos do cliente no extrato do Inter e no Stripe desde o in\xEDcio, achados pelo trecho do nome informado.");
   if (burnLiquido !== null && burnLiquido <= 0) notas.push("O caixa dos \xFAltimos meses fechados \xE9 positivo: n\xE3o h\xE1 burn l\xEDquido, ent\xE3o n\xE3o h\xE1 runway a calcular.");
@@ -7642,6 +7654,11 @@ function aquisicaoPainel(brain2) {
       cacGeral,
       roiGeralPct: gastoTotal > 0 ? r13((receitaLigada - gastoTotal) / gastoTotal * 100) : null,
       ltvPorCliente: ltvGeral,
+      ltvFormula,
+      ltvRealizado,
+      vidaUsadaMeses: vidaUsada !== null ? r13(vidaUsada) : null,
+      historicoMeses,
+      tetoAplicado: vidaFormula !== null && historicoMeses !== null && vidaFormula > historicoMeses,
       ltvCac: ltvGeral !== null && cacGeral ? r13(ltvGeral / cacGeral) : null,
       paybackMeses: cacGeral !== null && ticketGeral ? r13(cacGeral / ticketGeral) : null,
       amostraPequena: clientesLigados < AMOSTRA_MINIMA
@@ -7655,7 +7672,11 @@ function aquisicaoPainel(brain2) {
       churnMedido: churnMedido > 0,
       cancelados90d: cancelados,
       ltv: ltvGeral,
-      vidaMediaMeses: churnUsado > 0 ? r13(1 / churnUsado) : null,
+      ltvFormula,
+      vidaMediaMeses: vidaFormula !== null ? r13(vidaFormula) : null,
+      vidaUsadaMeses: vidaUsada !== null ? r13(vidaUsada) : null,
+      historicoMeses,
+      inicioBase,
       burnBruto,
       burnLiquido,
       runwayMeses: runway,
@@ -7666,6 +7687,16 @@ function aquisicaoPainel(brain2) {
     },
     notas
   };
+}
+function definirInicioBase(brain2, inicio) {
+  if (inicio === null || inicio === void 0 || inicio === "") {
+    run(brain2.db, "delete from fin_config where chave = 'primeira_assinatura'");
+    brain2.audit("voce", "fin_inicio_base", "autom\xE1tico");
+    return;
+  }
+  const d = dia4(inicio, "In\xEDcio da base");
+  run(brain2.db, "insert into fin_config (chave, valor) values ('primeira_assinatura', ?) on conflict(chave) do update set valor = excluded.valor", d);
+  brain2.audit("voce", "fin_inicio_base", d);
 }
 
 // packages/core/src/auth.ts
@@ -10290,6 +10321,10 @@ function createHandler(svc) {
           return id;
         };
         if (rota === "campanha") return out(200, { id: salvarCampanha(brain2, body) });
+        if (rota === "inicio-base") {
+          definirInicioBase(brain2, body.inicio);
+          return out(200, { ok: true });
+        }
         if (rota === "campanha/remover") {
           removerCampanha(brain2, idDe());
           return out(200, { ok: true });
