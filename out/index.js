@@ -7489,6 +7489,7 @@ var r13 = (n7) => Math.round(n7 * 10) / 10;
 var DIA3 = 864e5;
 var AMOSTRA_MINIMA = 5;
 var CANAIS = ["webinar", "an\xFAncio", "indica\xE7\xE3o", "evento", "conte\xFAdo org\xE2nico", "outbound", "parceria", "outro"];
+var mesesReais = (inicio, hoje) => Math.max(0, Math.round((Date.parse(`${hoje}T12:00:00Z`) - Date.parse(`${inicio.slice(0, 10)}T12:00:00Z`)) / 864e5 / 30.4375 * 10) / 10);
 var mesesDesde = (inicio, hoje) => (Number(hoje.slice(0, 4)) - Number(inicio.slice(0, 4))) * 12 + (Number(hoje.slice(5, 7)) - Number(inicio.slice(5, 7))) + 1;
 var dia4 = (v, nome) => {
   const s2 = String(v ?? "").trim();
@@ -7553,7 +7554,8 @@ function aquisicaoPainel(brain2) {
   const ext = rows(db, "select id, data, descricao, valor, categoria from fin_extrato where valor > 0 order by data, id").filter((e) => !ignorado(e));
   const faturas = faturasStripe(db);
   const corte = agora - 90 * DIA3;
-  const cancelados = rows(db, "select status, updated_at from subscriptions").filter((s2) => !isActive({ status: s2.status }) && s2.updated_at >= corte).length;
+  const fora = new Set((row(db, "select valor from fin_config where chave = 'churn_ignorar'")?.valor ?? "").split(",").map((x) => x.trim()).filter(Boolean));
+  const cancelados = rows(db, "select source, external_id, status, updated_at from subscriptions").filter((s2) => !isActive({ status: s2.status }) && s2.updated_at >= corte && !fora.has(`${s2.source}:${s2.external_id}`)).length;
   const baseInicial = ativas.length + cancelados;
   const churnMedido = baseInicial > 0 && cancelados > 0 ? r13(cancelados / baseInicial / 3 * 1e3) / 10 : 0;
   const churnPremissa = fin.premissas.churn;
@@ -7563,7 +7565,7 @@ function aquisicaoPainel(brain2) {
   const primeiraFatura = faturas.map((f) => f.data).sort()[0] ?? null;
   const valido = (x) => !!x && /^\d{4}-\d{2}-\d{2}/.test(x);
   const inicioBase = valido(configInicio) ? configInicio.slice(0, 10) : [primeiroMrr, primeiraFatura].filter(valido).map((x) => x.slice(0, 10)).sort()[0] ?? null;
-  const historicoMeses = inicioBase ? mesesDesde(inicioBase, hoje) : null;
+  const historicoMeses = inicioBase ? mesesReais(inicioBase, hoje) : null;
   const vidaFormula = churnUsado > 0 ? 1 / churnUsado : null;
   const vidaUsada = vidaFormula !== null ? historicoMeses !== null ? Math.min(vidaFormula, historicoMeses) : vidaFormula : historicoMeses;
   const ltvDe = (ticket, vida) => ticket !== null && vida !== null ? r26(ticket * vida) : null;
@@ -7635,7 +7637,7 @@ function aquisicaoPainel(brain2) {
   const mrrEquilibrio = custoMensal > 0 ? r26(custoMensal / (1 - aliquota)) : null;
   const notas = [];
   if (churnMedido === 0) notas.push(`Nenhum cancelamento nos \xFAltimos 90 dias: o LTV usa o churn das premissas (${r13(churnPremissa * 100)}% ao m\xEAs), n\xE3o um churn medido.`);
-  else notas.push(`Churn medido: ${cancelados} cancelamento(s) em 90 dias sobre ${baseInicial} assinatura(s), ${r13(churnMedido)}% ao m\xEAs.`);
+  else notas.push(`Churn medido: ${cancelados} cancelamento(s) em 90 dias sobre ${baseInicial} assinatura(s), ${r13(churnMedido)}% ao m\xEAs${fora.size ? ` (sem ${fora.size} cancelada(s) com reembolso)` : ""}.`);
   if (clientesLigados && clientesLigados < AMOSTRA_MINIMA) notas.push(`S\xF3 ${clientesLigados} cliente(s) ligado(s) a campanhas: CAC, ROI e LTV por campanha ainda s\xE3o anedota. Contam como indicador a partir de ${AMOSTRA_MINIMA} clientes por campanha.`);
   if (!campanhas.length) notas.push("Cadastre uma campanha (webinar, an\xFAncio, evento) e ligue os clientes que vieram dela para calcular CAC e ROI.");
   if (historicoMeses !== null && vidaFormula !== null && vidaFormula > historicoMeses) notas.push(`LTV com teto: o churn sugere vida m\xE9dia de ${r13(vidaFormula)} meses, mas a base tem s\xF3 ${historicoMeses} meses de hist\xF3rico (desde ${inicioBase}). O LTV usa ${historicoMeses} meses; o valor pela f\xF3rmula (ticket \xF7 churn) fica como refer\xEAncia e s\xF3 vale com cliente que tenha esse tempo de casa.`);
@@ -7697,6 +7699,16 @@ function definirInicioBase(brain2, inicio) {
   const d = dia4(inicio, "In\xEDcio da base");
   run(brain2.db, "insert into fin_config (chave, valor) values ('primeira_assinatura', ?) on conflict(chave) do update set valor = excluded.valor", d);
   brain2.audit("voce", "fin_inicio_base", d);
+}
+function definirChurnIgnorar(brain2, assinaturas) {
+  const lista2 = Array.isArray(assinaturas) ? assinaturas.map((x) => texto2(x, "a assinatura", 200)) : [];
+  if (!lista2.length) {
+    run(brain2.db, "delete from fin_config where chave = 'churn_ignorar'");
+    brain2.audit("voce", "fin_churn_ignorar", "nenhuma");
+    return;
+  }
+  run(brain2.db, "insert into fin_config (chave, valor) values ('churn_ignorar', ?) on conflict(chave) do update set valor = excluded.valor", lista2.join(","));
+  brain2.audit("voce", "fin_churn_ignorar", lista2.join(","));
 }
 
 // packages/core/src/auth.ts
@@ -10321,6 +10333,10 @@ function createHandler(svc) {
           return id;
         };
         if (rota === "campanha") return out(200, { id: salvarCampanha(brain2, body) });
+        if (rota === "churn-ignorar") {
+          definirChurnIgnorar(brain2, body.assinaturas);
+          return out(200, { ok: true });
+        }
         if (rota === "inicio-base") {
           definirInicioBase(brain2, body.inicio);
           return out(200, { ok: true });

@@ -149,7 +149,7 @@ export function FinAquisicao() {
           <Kpi r="MRR / ARR" v={brl(s.mrr)} s={`ARR ${brl(s.arr)} · ${s.clientesAtivos} clientes`} />
           <Kpi r="Ticket médio" v={brl(s.ticketMedio)} s="MRR ÷ clientes ativos" />
           <Kpi r="Churn mensal" v={pct(s.churnMensalPct)} s={s.churnMedido ? `Medido: ${s.cancelados90d} cancelamento(s) em 90 dias` : "Das premissas (nenhum cancelamento medido)"} />
-          <Kpi r="LTV por cliente" v={brl(s.ltv)} s={s.vidaUsadaMeses ? `Ticket × ${mes(s.vidaUsadaMeses)} (teto: histórico da base${s.inicioBase ? ` desde ${dmy(s.inicioBase)}` : ""})` : "Ticket × vida"} />
+          <Kpi r="LTV por cliente" v={brl(s.ltv)} s={s.vidaUsadaMeses ? `Ticket × ${mes(s.vidaUsadaMeses)} (teto: histórico dos clientes que ficaram${s.inicioBase ? ` desde ${dmy(s.inicioBase)}` : ""})` : "Ticket × vida"} />
           <Kpi r="LTV pela fórmula" v={brl(s.ltvFormula)} s={s.vidaMediaMeses && s.historicoMeses && s.vidaMediaMeses > s.historicoMeses ? `Ticket ÷ churn = ${mes(s.vidaMediaMeses)} de vida. Sem histórico para confirmar` : "Ticket ÷ churn"} cls="muted" />
           <Kpi r="Burn bruto" v={brl(s.burnBruto)} s={s.mesesConsiderados ? `Saídas por mês, média de ${s.mesesConsiderados} mês(es) fechado(s)` : "Sem mês fechado ainda"} />
           <Kpi r="Burn líquido" v={s.burnLiquido === null ? "—" : s.burnLiquido > 0 ? brl(s.burnLiquido) : `+${brl(-s.burnLiquido)}`} s={s.burnLiquido !== null && s.burnLiquido <= 0 ? "Caixa positivo: entra mais do que sai" : "Saídas − entradas por mês"} cls={s.burnLiquido !== null && s.burnLiquido > 0 ? "t-warn" : "t-ok"} />
