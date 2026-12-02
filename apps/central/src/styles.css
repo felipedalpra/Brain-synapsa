@@ -3532,3 +3532,34 @@ body.rec-mode .office-line > span:not(.chip-vitrine) {
 .aq-tab { width: 100%; border-collapse: collapse; font-size: 13px; }
 .aq-tab th, .aq-tab td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .aq-tab th { color: var(--muted); font-weight: 500; }
+
+.mapa { display: flex; flex-direction: column; gap: 10px; }
+.mapa-barra { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.mapa-busca { background: var(--bg-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: inherit; min-width: 0; width: min(260px, 100%); }
+.mapa-dica { font-size: 12.5px; }
+.mapa-corpo { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; min-height: 0; }
+.mapa-svg { width: 100%; height: calc(100vh - 262px); min-height: 460px; background: radial-gradient(circle at 50% 40%, var(--panel) 0%, var(--bg) 85%); border: 1px solid var(--line); border-radius: 12px; cursor: grab; touch-action: none; user-select: none; display: block; }
+.mapa-svg:active { cursor: grabbing; }
+.mapa-no { cursor: pointer; outline: none; }
+.mapa-no:focus-visible circle:first-of-type { stroke: var(--text); stroke-width: 2; }
+.mapa-tit { fill: var(--text); font-family: var(--body); cursor: pointer; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
+.mapa-tit.grande { font-weight: 600; font-family: var(--display); }
+.mapa-rot { fill: var(--muted); font-size: 10px; font-family: var(--body); pointer-events: none; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
+.mapa-lado { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; overflow-y: auto; max-height: calc(100vh - 262px); min-height: 460px; min-width: 0; }
+.mapa-ficha { display: flex; flex-direction: column; gap: 10px; }
+.mapa-ficha label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.mapa-ficha input, .mapa-ficha select, .mapa-ficha textarea { background: var(--bg-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; font: inherit; min-width: 0; width: 100%; }
+.mapa-ficha textarea { resize: vertical; line-height: 1.45; }
+.mapa-ficha h3, .mapa-vazio h3 { margin: 6px 0 0; font-size: 14px; }
+.mapa-acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.mapa-ligs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.mapa-ligs li { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
+.mapa-ligs li input { grid-column: 1 / 2; }
+.mapa-ir { background: none; border: 0; color: var(--blue); text-align: left; padding: 0; font: inherit; cursor: pointer; overflow-wrap: anywhere; grid-column: 1 / -1; }
+.mapa-ir:hover { text-decoration: underline; }
+.btn.ativo { border-color: var(--violet); color: var(--violet); }
+.btn.perigo { border-color: var(--crit); color: var(--crit); }
+.mapa-leg { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font-size: 13px; }
+.mapa-leg li { display: flex; align-items: center; gap: 8px; }
+.mapa-leg i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+@media (max-width: 900px) { .mapa-corpo { grid-template-columns: minmax(0, 1fr); } .mapa-svg { height: 60vh; min-height: 360px; } .mapa-lado { max-height: none; min-height: 0; } }

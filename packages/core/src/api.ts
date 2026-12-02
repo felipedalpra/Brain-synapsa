@@ -16,6 +16,7 @@ import { marcarWhatsapp } from "./prospeccao-whatsapp";
 import { gscPainelCompleto, sincronizarGsc } from "./gsc";
 import { estadoFrescor } from "./frescor";
 import { receberReels, reelsContexto } from "./reels";
+import { mapaPainel, removerLigacao, removerNo, salvarLigacao, salvarNo, salvarPosicoes } from "./mapa";
 import { aquisicaoPainel, definirChurnIgnorar, definirInicioBase, removerCampanha, salvarCampanha, vincular } from "./fin-aquisicao";
 import { configurar as instinctConfigurar, painel as instinctPainel, mover as instinctMover, preparar as instinctPreparar, sincronizar as instinctSincronizar } from "./instinct";
 import { descobrirPropriedades, gaPainel, propriedadesGa, sincronizarGa } from "./ga";
@@ -198,6 +199,7 @@ export function createHandler(svc: Services): (req: Request) => Promise<Response
       if (req.method === "GET" && url.pathname === "/api/dashboard") return out(200, dashboardData(brain));
       if (req.method === "GET" && url.pathname === "/api/midia-detalhe") return out(200, midiaDetalhe(brain, url.searchParams.get("tipo") ?? "", url.searchParams.get("metrica") ?? "", url.searchParams.get("de"), url.searchParams.get("ate")));
       if (req.method === "GET" && url.pathname === "/api/midia") return out(200, midiaPainel(brain, url.searchParams.get("de"), url.searchParams.get("ate")));
+      if (req.method === "GET" && url.pathname === "/api/mapa") return out(200, mapaPainel(brain));
       if (req.method === "GET" && url.pathname === "/api/financeiro/aquisicao") return out(200, aquisicaoPainel(brain));
       if (req.method === "GET" && url.pathname === "/api/financeiro") return out(200, finPainel(brain.db, brain.clock()));
       if (req.method === "GET" && url.pathname === "/api/financeiro/detalhe") return out(200, finDetalhe(brain.db, brain.clock(), url.searchParams.get("linha") ?? "", url.searchParams.get("mes") ?? "", url.searchParams.get("base") === "caixa" ? "caixa" : "competencia"));
@@ -375,6 +377,15 @@ export function createHandler(svc: Services): (req: Request) => Promise<Response
         if (rota === "contato") { marcarContato(brain, Number(body.id), body.acao === "sair" ? "sair" : "respondeu"); return out(200, { ok: true }); }
         if (rota === "whatsapp") { marcarWhatsapp(brain, Number(body.id), Number(body.etapa), body.acao === "pular" ? "pular" : "enviado"); return out(200, { ok: true }); }
         if (rota === "descartar") { prospDescartar(brain, Number(body.id), body.descartar !== false); return out(200, { ok: true }); }
+      }
+      if (url.pathname.startsWith("/api/mapa/")) {
+        const rota = url.pathname.slice("/api/mapa/".length);
+        const idDe = () => { const id = Number(body.id); if (!Number.isInteger(id) || id < 1) throw new BrainError("invalid", "Falta o id."); return id; };
+        if (rota === "no") return out(200, { id: salvarNo(brain, body as never) });
+        if (rota === "posicoes") return out(200, { salvos: salvarPosicoes(brain, body.posicoes) });
+        if (rota === "no/remover") { removerNo(brain, idDe()); return out(200, { ok: true }); }
+        if (rota === "ligacao") return out(200, { id: salvarLigacao(brain, body as never) });
+        if (rota === "ligacao/remover") { removerLigacao(brain, idDe()); return out(200, { ok: true }); }
       }
       if (url.pathname.startsWith("/api/financeiro/")) {
         const rota = url.pathname.slice("/api/financeiro/".length);

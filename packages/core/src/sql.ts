@@ -282,6 +282,22 @@ create table if not exists fin_origem (
   padrao text not null,              -- trecho do nome que aparece nos pagamentos (extrato/Stripe)
   inicio text not null               -- data do primeiro pagamento
 );
+create table if not exists mapa_nos (
+  id integer primary key autoincrement,
+  titulo text not null,
+  notas text not null default '',
+  tipo text not null default 'ideia',
+  x real not null default 0,
+  y real not null default 0,
+  criado_em integer not null,
+  atualizado_em integer not null
+);
+create table if not exists mapa_ligacoes (
+  id integer primary key autoincrement,
+  de integer not null,
+  para integer not null,
+  rotulo text not null default ''
+);
 create table if not exists fin_config (
   chave text primary key,
   valor text not null
