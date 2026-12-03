@@ -222,11 +222,12 @@ export function Mapa() {
               const r = raio(n);
               const apagado = (foco && !foco.has(n.id)) || (q && !casa(n));
               const ativo = no && no.id === n.id;
-              const rotuloVisivel = true;
+              const rotuloVisivel = foco ? foco.has(n.id) : q ? casa(n) : v.k > 0.75 || (v.k > 0.4 && (grau[n.id] || 0) >= 3) || n.tipo === "empresa" || n.tipo === "vertical" || ativo;
               const grande = n.tipo === "empresa" || n.tipo === "vertical";
               return (
                 <g key={n.id} opacity={apagado ? 0.18 : 1} onPointerDown={(ev) => noPonteiro(ev, n)} className="mapa-no" tabIndex={0} role="button" aria-label={`${n.titulo}, ${ROTULO[n.tipo] || n.tipo}`} onKeyDown={(ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); clicar(n.id); } }}>
                   {ativo ? <circle cx={n.x} cy={n.y} r={r + 6} fill="none" stroke={COR[n.tipo]} strokeOpacity="0.55" strokeWidth="2" /> : null}
+                  <title>{n.titulo}</title>
                   <circle cx={n.x} cy={n.y} r={r} fill={COR[n.tipo] || COR.ideia} />
                   {rotuloVisivel ? <text x={n.x} y={n.y + r + fonte(grande) + 2} textAnchor="middle" fontSize={fonte(grande)} className={`mapa-tit ${grande ? "grande" : ""}`}>{cortar(n.titulo, 30)}</text> : null}
                 </g>
