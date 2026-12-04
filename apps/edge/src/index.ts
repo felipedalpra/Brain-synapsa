@@ -19,7 +19,7 @@ const protegida = (res: Response, req: Request): Response => {
   const out = new Response(res.body, res);
   for (const [k, v] of Object.entries(CABECALHOS)) out.headers.set(k, v);
   // Mídia dos posts precisa ser lida pelo Instagram; o resto fica restrito à própria origem.
-  if (new URL(req.url).pathname.startsWith("/api/midia/")) out.headers.set("cross-origin-resource-policy", "cross-origin");
+  if (/^\/api\/(midia|video)\//.test(new URL(req.url).pathname)) out.headers.set("cross-origin-resource-policy", "cross-origin");
   // Resposta autenticada nunca vai para cache compartilhado.
   if (new URL(req.url).pathname.startsWith("/api/") && !out.headers.has("cache-control")) out.headers.set("cache-control", "no-store");
   return out;

@@ -3070,6 +3070,7 @@ body.rec-mode .office-line > span:not(.chip-vitrine) {
 .ig-post { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
 .ig-visor { display: grid; gap: 8px; align-content: start; min-width: 0; }
 .ig-visor > img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 10px; background: var(--bg-2); display: block; }
+.ig-video { width: 100%; aspect-ratio: 9 / 16; max-height: 70vh; object-fit: contain; border-radius: 10px; background: #000; display: block; }
 .ig-nav { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 13px; }
 .ig-nav button { background: var(--panel-2); border: 1px solid var(--line); color: var(--text); border-radius: 8px; width: 34px; height: 30px; font-size: 18px; cursor: pointer; }
 .ig-nav button:disabled { opacity: 0.35; cursor: default; }

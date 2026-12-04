@@ -108,6 +108,25 @@ export const api = {
   instagram: () => chamar("/api/instagram"),
   instagramAcao: (id, acao, corpo) => post(`/api/instagram/${encodeURIComponent(id)}/${acao}`, corpo ?? {}, 9e4),
   instagramAuto: (ligado) => post("/api/instagram/auto", { ligado }),
+  instagramReel: (corpo) => post("/api/instagram/reel", corpo),
+  /** Envia o arquivo de vídeo cru, com progresso (fetch não informa o quanto já subiu). */
+  instagramVideo: (id, arquivo, progresso) =>
+    new Promise((ok, falha) => {
+      const x = new XMLHttpRequest();
+      x.open("POST", `/api/instagram/${encodeURIComponent(id)}/video`);
+      x.setRequestHeader("content-type", "video/mp4");
+      x.upload.onprogress = (ev) => ev.lengthComputable && progresso?.(ev.loaded / ev.total);
+      x.onload = () => {
+        let j = {};
+        try { j = JSON.parse(x.responseText); } catch {}
+        if (x.status === 401) { location.reload(); return; }
+        x.status >= 200 && x.status < 300 ? ok(j) : falha(new Error(j.error ?? `Erro ${x.status}`));
+      };
+      x.onerror = () => falha(new Error("A conexão caiu durante o envio. Tente de novo."));
+      x.timeout = 20 * 60 * 1000;
+      x.ontimeout = () => falha(new Error("O envio demorou demais. Tente com um vídeo menor."));
+      x.send(arquivo);
+    }),
   linkedin: () => chamar("/api/linkedin"),
   linkedinAcao: (id, acao, corpo) => post(`/api/linkedin/${encodeURIComponent(id)}/${acao}`, corpo ?? {}, 9e4),
   linkedinConectar: (alvo) => post("/api/linkedin/conectar", { alvo }),

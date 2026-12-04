@@ -25,7 +25,7 @@ import { usuarioAtual, makeSession, sessionCookie } from "./auth";
 import { listarUsuarios, trocarSenha, usuarioAcao } from "./usuarios";
 import { PLANO_CSP, PLANO_HTML, marcarPeloLink, pdfSemana, pegarLink, vistaDoLink } from "./plano-link";
 import { liCallback, liUrlAutorizar, liDecidir, liEditar, liGerar, liMarcarPublicado, liPainel, liPublicar } from "./linkedin";
-import { decidirPost, editarLegenda, igContexto, igPainel, publicarPost, receberPost, servirMidia, tokenValido } from "./instagram";
+import { decidirPost, editarLegenda, gravarVideo, igContexto, igPainel, publicarPost, receberPost, receberReel, servirMidia, servirVideo, tokenValido } from "./instagram";
 import { receberWebhook } from "./webhook-resend";
 import { autoSet, rodarRotina, rotinaSet, avancar as prospAvancar, descartar as prospDescartar, enviarAoCrm, iniciarDescoberta, iniciarEnriquecimento, prospeccaoPainel } from "./prospeccao";
 import { sincronizarFaturasStripe } from "./fin-stripe";
@@ -156,6 +156,7 @@ export function createHandler(svc: Services): (req: Request) => Promise<Response
 
       // Instagram: imagem pública (o Instagram precisa buscar) e entrega de posts prontos por token próprio, que só enfileira.
       if (req.method === "GET" && url.pathname.startsWith("/api/midia/")) return servirMidia(brain, url.pathname.slice("/api/midia/".length));
+      if ((req.method === "GET" || req.method === "HEAD") && url.pathname.startsWith("/api/video/")) return servirVideo(brain, url.pathname.slice("/api/video/".length), req);
       if (url.pathname === "/api/instagram/entrega" || url.pathname === "/api/instagram/contexto") {
         if (!tokenValido(svc.env, req)) return json(401, { error: "token inválido" });
         if (req.method === "GET" && url.pathname.endsWith("/contexto")) return json(200, igContexto(brain));
@@ -246,6 +247,12 @@ export function createHandler(svc: Services): (req: Request) => Promise<Response
         const n = comNonce(html, CSP); return new Response(n.html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "content-security-policy": n.csp } });
       }
       if (req.method !== "POST") return url.pathname === "/api/events" ? null : out(404, { error: "não encontrado" });
+      // Reel: o arquivo de vídeo vem cru no corpo (não é JSON) e é guardado em partes.
+      const igVideo = url.pathname.match(/^\/api\/instagram\/([\w-]+)\/video$/);
+      if (igVideo && req.method === "POST") {
+        const r = await gravarVideo(brain, igVideo[1]!, req.body, Number(req.headers.get("content-length")));
+        return out(200, { ...igPainel(brain, svc.env), message: `Vídeo enviado (${Math.round(r.bytes / 1048576)} MB).` });
+      }
       const body = await readJson(req, url.pathname === "/api/financeiro/importar" || url.pathname === "/api/financeiro/importar-extrato" ? 2_000_000 : 64_000);
 
       const decide = url.pathname.match(/^\/api\/proposals\/([\w-]+)\/decide$/);
@@ -272,6 +279,10 @@ export function createHandler(svc: Services): (req: Request) => Promise<Response
         return out(200, { message, snapshot: snapshot() });
       }
       if (url.pathname === "/api/planejamento") return out(200, planAcao(brain, body));
+      if (url.pathname === "/api/instagram/reel") {
+        const r = receberReel(brain, body, url.origin);
+        return out(200, { ...igPainel(brain, svc.env), id: r.id });
+      }
       if (url.pathname === "/api/instagram/auto") {
         brain.setPolicy("ig_auto_publicar", body.ligado === true);
         brain.audit("voce", body.ligado === true ? "ig_auto_ligou" : "ig_auto_desligou", "publicação automática do Instagram");

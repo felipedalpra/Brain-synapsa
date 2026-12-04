@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Brain } from "../src/brain";
 import { openDb } from "../src/node-db";
 import { seedKnownFacts } from "../src/seed";
-import { decidirPost, igContexto, igPainel, publicarDevidos, publicarPost, receberPost, servirMidia, tokenValido } from "../src/instagram";
+import { decidirPost, gravarVideo, igContexto, igPainel, limparVideos, publicarDevidos, publicarPost, receberPost, receberReel, servirMidia, servirVideo, tokenValido } from "../src/instagram";
 
 const T0 = Date.parse("2026-11-14T15:00:00Z");
 const mk = () => { let t = T0; const b = new Brain(openDb(":memory:"), () => t); seedKnownFacts(b); return Object.assign(b, { avancar: (ms: number) => { t += ms; } }); };
@@ -110,5 +110,70 @@ describe("instagram", () => {
     let guard = 0;
     while (igPainel(b, ENV).posts[0]!.status !== "publicado" && guard++ < 10) await publicarPost(b, ENV, r.id, f, async () => {});
     expect(igPainel(b, ENV).posts[0]!.status).toBe("publicado");
+  });
+  describe("reels (vídeo)", () => {
+    const mp4 = (n: number) => { const u = new Uint8Array(n); u.set([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70]); for (let k = 8; k < n; k++) u[k] = k % 251; return u; };
+    const corpo = (u: Uint8Array, bloco = 100_000) => new ReadableStream<Uint8Array>({ start(c) { for (let k = 0; k < u.length; k += bloco) c.enqueue(u.subarray(k, k + bloco)); c.close(); } });
+    const reel = (extra: Record<string, unknown> = {}) => ({ tema: "Reel da semana", legenda: "Bastidores da Synapsa.", ...extra });
+
+    it("cria sem vídeo, não deixa aprovar, guarda o arquivo em partes e serve com Range", async () => {
+      const b = mk();
+      const { id } = receberReel(b, reel(), "https://brain.dev");
+      expect(igPainel(b, ENV).posts[0]).toMatchObject({ reel: true, video: null });
+      expect(() => decidirPost(b, id, "aprovar", {})).toThrow(/vídeo/);
+      const arq = mp4(2_000_000); // passa de duas partes de 768 KB
+      const r = await gravarVideo(b, id, corpo(arq), arq.length);
+      expect(r.bytes).toBe(arq.length);
+      const v = igPainel(b, ENV).posts[0]!;
+      expect(v.video).toMatch(/^\/api\/video\/[a-f0-9]{40}\.mp4$/);
+      const nome = v.video!.split("/").pop()!;
+      const inteiro = new Uint8Array(await servirVideo(b, nome, new Request("https://b/x")).arrayBuffer());
+      expect(inteiro.length).toBe(arq.length);
+      expect(inteiro.every((x, k) => x === arq[k])).toBe(true);
+      const faixa = servirVideo(b, nome, new Request("https://b/x", { headers: { range: "bytes=780000-800099" } }));
+      expect(faixa.status).toBe(206);
+      expect(faixa.headers.get("content-range")).toBe(`bytes 780000-800099/${arq.length}`);
+      const pedaco = new Uint8Array(await faixa.arrayBuffer());
+      expect(pedaco.length).toBe(20_100);
+      expect(pedaco.every((x, k) => x === arq[780000 + k])).toBe(true);
+      expect(servirVideo(b, "0".repeat(40) + ".mp4", new Request("https://b/x")).status).toBe(404);
+      expect(() => decidirPost(b, id, "aprovar", {})).not.toThrow();
+    });
+
+    it("recusa arquivo que não é MP4, incompleto ou grande demais", async () => {
+      const b = mk();
+      const { id } = receberReel(b, reel(), "https://brain.dev");
+      await expect(gravarVideo(b, id, corpo(new Uint8Array(5000).fill(1)), 5000)).rejects.toThrow(/MP4/);
+      await expect(gravarVideo(b, id, corpo(mp4(5000)), 9000)).rejects.toThrow(/incompleto/);
+      await expect(gravarVideo(b, id, corpo(mp4(5000)), 200 * 1024 * 1024)).rejects.toThrow(/grande demais/);
+      expect(igPainel(b, ENV).posts[0]!.video).toBeNull();
+    });
+
+    it("publica como REELS, espera o processamento e limpa o arquivo depois", async () => {
+      const b = mk();
+      const { id } = receberReel(b, reel(), "https://brain.dev");
+      const arq = mp4(300_000);
+      await gravarVideo(b, id, corpo(arq), arq.length);
+      decidirPost(b, id, "aprovar", {});
+      const m = meta();
+      await publicarPost(b, ENV, id, m.f, "https://brain.dev", async () => {});
+      expect(m.chamadas.some((c) => /POST 178\/media .*media_type=REELS.*video_url=https%3A%2F%2Fbrain\.dev%2Fapi%2Fvideo%2F[a-f0-9]{40}\.mp4/.test(c))).toBe(true);
+      expect(m.chamadas.some((c) => c.startsWith("POST 178/media_publish"))).toBe(true);
+      expect(igPainel(b, ENV).posts[0]!.status).toBe("publicado");
+      expect(limparVideos(b)).toBe(0); // recém publicado: o Instagram ainda pode estar buscando
+      b.avancar(7 * 3_600_000);
+      expect(limparVideos(b)).toBe(1);
+      expect(igPainel(b, ENV).posts[0]!.video).toBeNull();
+    });
+
+    it("rejeitar tira o vídeo do ar na hora", async () => {
+      const b = mk();
+      const { id } = receberReel(b, reel(), "https://brain.dev");
+      const arq = mp4(1000);
+      await gravarVideo(b, id, corpo(arq), arq.length);
+      const nome = igPainel(b, ENV).posts[0]!.video!.split("/").pop()!;
+      decidirPost(b, id, "rejeitar");
+      expect(servirVideo(b, nome, new Request("https://b/x")).status).toBe(404);
+    });
   });
 });

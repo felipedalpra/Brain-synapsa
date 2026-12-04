@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { Brain, avancar as prospAvancar, gerarRascunhos, gerarAutonomos, rodarRotina, sincronizarGsc, sincronizarGa, instinctSincronizar, aplicarRetencao, sincronizarMercado, gerarLeitura, sincronizarPacientes, enviarRelatorioSemanal, rotinaLeadsQuentes, atualizarDados, estadoFrescor, publicarDevidos, midiaRotina, LoginLimiter, armazemUsuarios, Runner, SCHEMA, complianceReviewer, createAuth, createHandler, integrationsView, llmChat, llmConfig, makeThinker, ruleChat, runChecks, seedKnownFacts } from "@brain/core";
+import { Brain, avancar as prospAvancar, gerarRascunhos, gerarAutonomos, rodarRotina, sincronizarGsc, sincronizarGa, instinctSincronizar, aplicarRetencao, sincronizarMercado, gerarLeitura, sincronizarPacientes, enviarRelatorioSemanal, rotinaLeadsQuentes, atualizarDados, estadoFrescor, publicarDevidos, retomarReels, limparVideos, midiaRotina, LoginLimiter, armazemUsuarios, Runner, SCHEMA, complianceReviewer, createAuth, createHandler, integrationsView, llmChat, llmConfig, makeThinker, ruleChat, runChecks, seedKnownFacts } from "@brain/core";
 import { doDb } from "./do-db";
 
 export interface Env {
@@ -64,6 +64,7 @@ export class BrainDO extends DurableObject<Env> {
     try { gerarAutonomos(this.brain); } catch { /* autônomos: follow-ups vencidos viram rascunho */ }
     // Instagram primeiro: o Workers limita as chamadas externas por execução, e as sincronizações abaixo gastam esse orçamento antes da publicação.
     try { await publicarDevidos(this.brain, strings(this.env as Record<string, unknown>)); } catch { /* o erro fica no próprio post, na Central */ }
+    try { limparVideos(this.brain); } catch { /* arquivo de reel já publicado ou rejeitado: a limpeza tenta de novo amanhã */ }
     // Search Console: uma vez por dia (o próprio sincronizarGsc ignora se já rodou hoje); erro aqui não para a rotina.
     try { await sincronizarGsc(this.brain, strings(this.env as Record<string, unknown>)); } catch { /* aparece como último erro no painel de SEO */ }
     // Placar do Instinct (planilha do Google): lê todo dia; erro fica guardado no painel de prospecção.
@@ -112,6 +113,8 @@ export class BrainDO extends DurableObject<Env> {
         if (!r || r.pendentes > 0) await this.arm(30_000);
       }
     }
+    // Reel que o Instagram ainda estava processando: termina agora, sem esperar a rotina seguinte.
+    if (await retomarReels(this.brain, env).catch(() => false)) await this.arm(30_000);
     // Atualização das fontes (uma por alarme, para respeitar o limite de chamadas externas) e próximo alarme.
     const d = await atualizarDados(this.brain, busy.n > 0 || rod.n > 0 ? {} : env).catch(() => ({ rodou: null, proxima: 60_000 }));
     await this.arm(d.rodou ? 3_000 : Math.min(d.proxima, 15 * 60_000));
