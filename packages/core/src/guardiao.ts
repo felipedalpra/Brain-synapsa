@@ -14,12 +14,18 @@ export async function fetchStripeSubs(key: string): Promise<StripeSub[]> {
     qs.append("expand[]", "data.discounts.source.coupon");
     qs.append("expand[]", "data.discount.source.coupon");
     if (after) qs.set("starting_after", after);
-    const res = await fetch(`https://api.stripe.com/v1/subscriptions?${qs}`, { headers: { authorization: `Bearer ${key}` } });
+    // O nome do cliente vem junto (expand). Se a chave de leitura não puder ler clientes, refaz sem o nome: o MRR não pode parar por isso.
+    const comNome = new URLSearchParams(qs);
+    comNome.append("expand[]", "data.customer");
+    let res = await fetch(`https://api.stripe.com/v1/subscriptions?${comNome}`, { headers: { authorization: `Bearer ${key}` } });
+    if (!res.ok) res = await fetch(`https://api.stripe.com/v1/subscriptions?${qs}`, { headers: { authorization: `Bearer ${key}` } });
     if (!res.ok) throw new Error(`stripe subscriptions: ${res.status}`);
-    const body = (await res.json()) as { data: (StripeSub & { discount?: StripeDiscount })[]; has_more: boolean };
+    const body = (await res.json()) as { data: (Omit<StripeSub, "customer"> & { customer: string | { id: string; name?: string | null; email?: string | null }; discount?: StripeDiscount })[]; has_more: boolean };
     for (const s of body.data) {
       const discounts = s.discounts && s.discounts.length > 0 ? s.discounts : s.discount ? [s.discount] : [];
-      out.push({ ...s, discounts });
+      const c = s.customer;
+      const nome = typeof c === "object" && c ? (c.name?.trim() || c.email?.trim() || undefined) : undefined;
+      out.push({ ...s, customer: typeof c === "object" && c ? c.id : c, ...(nome ? { customer_nome: nome } : {}), discounts });
     }
     if (!body.has_more || body.data.length === 0) break;
     after = body.data[body.data.length - 1]!.id;

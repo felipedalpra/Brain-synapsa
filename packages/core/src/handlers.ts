@@ -37,7 +37,7 @@ export async function sincronizarAssinaturasStripe(brain: Brain, env: Record<str
     for (const r of synced) {
       run(brain.db, `insert into subscriptions (source, external_id, professional_id, label, list_price_brl, effective_price_brl, discount_ends_at, status, origin, updated_at)
         values (?, ?, ?, ?, ?, ?, ?, ?, 'sincronizado', ?)
-        on conflict(source, external_id) do update set list_price_brl = excluded.list_price_brl, effective_price_brl = excluded.effective_price_brl, discount_ends_at = excluded.discount_ends_at, status = excluded.status, origin = 'sincronizado', updated_at = excluded.updated_at`,
+        on conflict(source, external_id) do update set label = case when excluded.label like 'cus_%' then subscriptions.label else excluded.label end, list_price_brl = excluded.list_price_brl, effective_price_brl = excluded.effective_price_brl, discount_ends_at = excluded.discount_ends_at, status = excluded.status, origin = 'sincronizado', updated_at = excluded.updated_at`,
         r.source, r.external_id, r.professional_id, r.label, r.list_price_brl, r.effective_price_brl, r.discount_ends_at, r.status, now);
     }
   });

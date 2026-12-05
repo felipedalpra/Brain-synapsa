@@ -95,4 +95,10 @@ describe("descontos que acabam", () => {
     const r = [row({ external_id: "a", discount_ends_at: "2027-03-02T12:00:00Z" }), row({ external_id: "b", discount_ends_at: "2026-12-01T12:00:00Z" })];
     expect(endingDiscounts(r, now, 30)).toEqual([]);
   });
+
+  it("usa o nome do cliente no rótulo e cai no código quando a Stripe não devolve o nome", () => {
+    const base = { id: "sub_1", status: "active", customer: "cus_X", items: { data: [{ price: { unit_amount: 4900, recurring: { interval: "month" } } }] } } as StripeSub;
+    expect(stripeToRow({ ...base, customer_nome: "Ana Souza" }).label).toBe("Ana Souza");
+    expect(stripeToRow(base).label).toBe("cus_X");
+  });
 });

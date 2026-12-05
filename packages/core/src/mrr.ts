@@ -5,6 +5,8 @@ export interface StripeSub {
   id: string;
   status: string;
   customer: string;
+  /** Nome (ou e-mail) do cliente no Stripe, quando a chave consegue ler clientes. */
+  customer_nome?: string;
   items: { data: { quantity?: number; price: { unit_amount: number | null; recurring?: { interval: string; interval_count?: number } } }[] };
   discounts?: StripeDiscount[];
 }
@@ -62,7 +64,7 @@ export function stripeToRow(sub: StripeSub): SubscriptionRow {
     source: "stripe",
     external_id: sub.id,
     professional_id: null,
-    label: sub.customer,
+    label: sub.customer_nome || sub.customer,
     list_price_brl: listMonthlyBrl(sub),
     effective_price_brl: effectiveMonthlyBrl(sub),
     discount_ends_at: discountEndsAt(sub),
