@@ -207,3 +207,67 @@ function semear(brain: Brain): void {
   lig("cli-agente", "cli-lembr", "usa os lembretes");
   brain.audit("voce", "mapa_semeado", `${nos.length} nós`);
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Jarvis: lê o mapa para conversar sobre a empresa e o atualiza quando o Felipe conta novidades.
+// ---------------------------------------------------------------------------------------------------------------
+
+const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Índice curto (um ponto por linha) que o Jarvis carrega em toda conversa. */
+export function mapaResumo(brain: Brain): string {
+  const nos = rows<{ id: number; titulo: string; tipo: string }>(brain.db, "select id, titulo, tipo from mapa_nos order by id");
+  return nos.map((n) => `#${n.id} ${n.titulo} (${n.tipo})`).join("; ");
+}
+
+/** Sem filtro: o índice com as ligações. Com id ou busca: as notas completas dos pontos achados (e o que se liga a eles). */
+export function mapaLer(brain: Brain, i: { id?: unknown; busca?: unknown }) {
+  const nos = rows<No>(brain.db, "select * from mapa_nos order by id");
+  const ligs = rows<Ligacao>(brain.db, "select id, de, para, rotulo from mapa_ligacoes order by id");
+  const nome = (id: number) => nos.find((n) => n.id === id)?.titulo ?? `#${id}`;
+  const liga = (id: number) => ligs.filter((l) => l.de === id || l.para === id).map((l) => (l.de === id ? `→ ${nome(l.para)}${l.rotulo ? ` (${l.rotulo})` : ""}` : `← ${nome(l.de)}${l.rotulo ? ` (${l.rotulo})` : ""}`));
+  const id = Number(i.id);
+  const q = semAcento(String(i.busca ?? "").trim());
+  const achados = Number.isInteger(id) && id > 0 ? nos.filter((n) => n.id === id) : q ? nos.filter((n) => semAcento(`${n.titulo}\n${n.notas}`).includes(q)).slice(0, 8) : [];
+  if (!achados.length) {
+    if (q || (Number.isInteger(id) && id > 0)) return { aviso: "Nenhum ponto do mapa bate com isso.", pontos: nos.map((n) => ({ id: n.id, titulo: n.titulo, tipo: n.tipo })) };
+    return { pontos: nos.map((n) => ({ id: n.id, titulo: n.titulo, tipo: n.tipo, liga_com: liga(n.id) })) };
+  }
+  return { pontos: achados.map((n) => ({ id: n.id, titulo: n.titulo, tipo: n.tipo, notas: n.notas, liga_com: liga(n.id), atualizado_em: new Date(n.atualizado_em - 3 * 3_600_000).toISOString().slice(0, 10) })) };
+}
+
+/**
+ * Escritas do Jarvis no mapa, sempre cirúrgicas: trocar um trecho exato, acrescentar uma linha, criar um ponto ou ligar dois.
+ * Nunca reescreve a nota inteira (o Jarvis pode não ter lido tudo), então nada se perde por engano.
+ */
+export function mapaAtualizar(brain: Brain, i: Record<string, unknown>): string {
+  const op = String(i.op ?? "");
+  const no = (v: unknown) => {
+    const n = row<No>(brain.db, "select * from mapa_nos where id = ?", Number(v));
+    if (!n) throw new BrainError("not_found", "Esse ponto do mapa não existe. Use ver_mapa para achar o id.");
+    return n;
+  };
+  if (op === "trocar") {
+    const n = no(i.id), de = String(i.de ?? ""), para = String(i.para ?? "");
+    if (!de) throw new BrainError("invalid", "Faltou o trecho a trocar (de).");
+    const vezes = n.notas.split(de).length - 1;
+    if (vezes !== 1) throw new BrainError("invalid", vezes === 0 ? "Esse trecho não está na nota. Leia o ponto de novo com ver_mapa e copie o trecho exato." : "Esse trecho aparece mais de uma vez. Use um trecho maior.");
+    salvarNo(brain, { id: n.id, notas: n.notas.replace(de, () => para) });
+    return `Atualizei "${n.titulo}".`;
+  }
+  if (op === "acrescentar") {
+    const n = no(i.id), texto = String(i.texto ?? "").trim();
+    if (!texto) throw new BrainError("invalid", "Faltou o texto.");
+    salvarNo(brain, { id: n.id, notas: `${n.notas.trimEnd()}\n${texto}` });
+    return `Acrescentei em "${n.titulo}".`;
+  }
+  if (op === "criar") {
+    const id = salvarNo(brain, { titulo: i.titulo, tipo: i.tipo ?? "ideia", notas: i.notas ?? "", ligarA: i.ligar_a, rotuloLigacao: i.rotulo });
+    return `Criei o ponto "${String(i.titulo).trim()}" (#${id}).`;
+  }
+  if (op === "ligar") {
+    salvarLigacao(brain, { de: i.de_id, para: i.para_id, rotulo: i.rotulo });
+    return "Liguei os dois pontos.";
+  }
+  throw new BrainError("invalid", "op deve ser trocar, acrescentar, criar ou ligar.");
+}

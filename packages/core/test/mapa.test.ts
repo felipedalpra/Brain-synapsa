@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapaPainel, removerLigacao, removerNo, salvarLigacao, salvarNo } from "../src/mapa";
+import { mapaAtualizar, mapaLer, mapaPainel, mapaResumo, removerLigacao, removerNo, salvarLigacao, salvarNo } from "../src/mapa";
 import { Brain } from "../src/brain";
 import { openDb } from "../src/node-db";
 import { seedKnownFacts } from "../src/seed";
@@ -39,5 +39,25 @@ describe("Mapa", () => {
     removerNo(brain, a);
     m = mapaPainel(brain);
     expect(m.ligacoes.some((l) => l.de === a || l.para === a)).toBe(false);
+  });
+
+  it("Jarvis lê por busca (sem acento) e atualiza só o trecho certo", () => {
+    const b = novoBrain();
+    mapaPainel(b);
+    const id = salvarNo(b, { titulo: "CDH", tipo: "cliente", notas: "SITUAÇÃO (01/12/2026)\n• Contrato em revisão.\n• Contrato em revisão." });
+    expect((mapaLer(b, { busca: "cdh" }) as any).pontos[0].titulo).toBe("CDH");
+    expect((mapaLer(b, { busca: "situacao" }) as any).pontos.some((p: any) => p.id === id)).toBe(true);
+    expect((mapaLer(b, { busca: "zzzz" }) as any).aviso).toMatch(/Nenhum/);
+    expect(mapaResumo(b)).toContain(`#${id} CDH (cliente)`);
+    expect(() => mapaAtualizar(b, { op: "trocar", id, de: "• Contrato em revisão.", para: "x" })).toThrow(/mais de uma vez/);
+    expect(() => mapaAtualizar(b, { op: "trocar", id, de: "não existe", para: "x" })).toThrow(/não está/);
+    mapaAtualizar(b, { op: "trocar", id, de: "SITUAÇÃO (01/12/2026)", para: "SITUAÇÃO (05/12/2026)" });
+    mapaAtualizar(b, { op: "acrescentar", id, texto: "• Aguardando o aceite." });
+    const nota = (mapaLer(b, { id }) as any).pontos[0].notas as string;
+    expect(nota.startsWith("SITUAÇÃO (05/12/2026)")).toBe(true);
+    expect(nota.endsWith("• Aguardando o aceite.")).toBe(true);
+    mapaAtualizar(b, { op: "criar", titulo: "Vera", tipo: "parceria", notas: "n", ligar_a: id, rotulo: "indica" });
+    expect(mapaPainel(b).ligacoes.some((l) => l.de === id && l.rotulo === "indica")).toBe(true);
+    expect(() => mapaAtualizar(b, { op: "apagar" })).toThrow(/op deve/);
   });
 });

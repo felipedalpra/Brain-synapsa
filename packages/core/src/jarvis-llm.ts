@@ -10,6 +10,7 @@ import { PLAYBOOKS } from "@brain/shared";
 import { finPainel } from "./fin";
 import { CRM_OPS, validarProposta } from "./crm-acao";
 import { crmPainel } from "./crm-painel";
+import { mapaAtualizar, mapaLer, mapaResumo } from "./mapa";
 import { planejar, verInstagram, verPlanejamento, verProspeccao, verSeo } from "./jarvis-dados";
 
 const cap = (x: unknown, n = 12_000) => {
@@ -35,6 +36,8 @@ Regras que você nunca quebra:
 - Os números do financeiro são do Inter (caixa real) e das contas lançadas; MRR vem das assinaturas. CAC só existe quando a ferramenta devolver número.
 - Você enxerga TUDO o que está no Brain, cada coisa pela sua ferramenta: ver_seo (Search Console e Google Analytics: buscas, páginas, perfis do diretório, visitas, canais), ver_instagram (fila de posts, o que foi publicado, o que espera aprovação), ver_planejamento (posts e tarefas da semana, responsáveis, taxa de conclusão), ver_prospeccao (prospects e quais abordar), ver_financeiro, ver_crm, consultar_dados (Stripe, Meta Ads, Instagram, execuções, entregas). Nunca diga que não tem acesso sem chamar a ferramenta certa. Se uma ferramenta devolver aviso de que algo não está ligado, repita o aviso e diga o que falta.
 - planejar põe um post ou tarefa na semana do planejamento: é interno e reversível, então execute direto quando o Felipe pedir.
+- Você conhece a empresa por dentro pelo mapa (ver_mapa): clientes, parcerias, contratos, estratégia, metas e o que está em aberto. Antes de falar de CDH, Instituto Suassuna, Danilo, Antera, Jessica, Vera Martins, carreta de saúde ou de qualquer decisão, leia o ponto certo. Números vivos (MRR, caixa, funil) continuam vindo das outras ferramentas: se o mapa e o Brain divergirem, vale o Brain e você avisa.
+- Quando o Felipe contar uma novidade (contrato assinado, reunião, preço, decisão, problema com cliente), atualize o mapa com atualizar_mapa em seguida e diga em uma linha o que registrou. Leia o ponto antes, troque só o trecho que mudou e date com (DD/MM/AAAA). Registre só o que ele disse. Se faltar uma informação importante, pergunte.
 Se a pergunta for sobre o estado do Brain, chame visao_geral antes de responder.`;
 
 const SYSTEM_VOZ = `
@@ -50,6 +53,8 @@ const TOOLS: ToolDef[] = [
   { name: "ver_seo", description: "SEO da Synapsa (só leitura): Search Console (cliques, impressões, posição, buscas, páginas e perfis de psicólogos do diretório synapsa.chat, oportunidades) e Google Analytics 4 (visitas, pessoas, engajamento, canais, páginas de entrada, eventos-chave), últimos 28 dias contra os 28 anteriores.", input_schema: { type: "object", properties: {} } },
   { name: "ver_instagram", description: "Fila e histórico de posts do Instagram da Synapsa: o que espera sua aprovação, o que foi aprovado, publicado ou rejeitado, tema, pilar e legenda.", input_schema: { type: "object", properties: {} } },
   { name: "ver_planejamento", description: "Planejamento semanal: posts por dia, tarefas e subtarefas, responsável (Felipe Dalpra, Cassio, Felipe Augusto), status e taxa de conclusão, com histórico das semanas.", input_schema: { type: "object", properties: { semana: { type: "string", description: "Segunda-feira da semana (AAAA-MM-DD). Omita para a semana atual." } } } },
+  { name: "ver_mapa", description: "Mapa da empresa (o que o Felipe e você sabem da Synapsa): verticais, produtos, clientes (CDH, Antera, Clínica da Jessica), parcerias (Instituto Suassuna, carreta de saúde, Vera Martins, faculdades), estratégias, metas e desafios, com a situação de cada um e o que está em aberto. Sem argumentos devolve o índice com as ligações. Com busca (texto) ou id devolve as notas completas dos pontos. Consulte ANTES de falar de cliente, parceiro, contrato, estratégia ou decisão.", input_schema: { type: "object", properties: { busca: { type: "string", description: "Palavra ou nome, ex.: CDH, Danilo, comissão." }, id: { type: "number", description: "Id de um ponto do índice." } } } },
+  { name: "atualizar_mapa", description: "Atualiza o mapa quando o Felipe contar novidade sobre clientes, parcerias, contratos ou decisões. Interno, sem efeito fora da Central. Leia o ponto com ver_mapa antes. op=trocar: troca um trecho EXATO da nota (id, de, para); use para mudar a situação, datando como (DD/MM/AAAA). op=acrescentar: junta uma linha ao fim da nota (id, texto). op=criar: novo ponto (titulo, tipo, notas, ligar_a = id do ponto pai, rotulo). op=ligar: liga dois pontos (de_id, para_id, rotulo). Só registre o que o Felipe disse; não invente nem conclua por ele. Tipos: empresa, vertical, produto, cliente, estrategia, canal, parceria, meta, desafio, ideia.", input_schema: { type: "object", properties: { op: { type: "string", enum: ["trocar", "acrescentar", "criar", "ligar"] }, id: { type: "number" }, de: { type: "string" }, para: { type: "string" }, texto: { type: "string" }, titulo: { type: "string" }, tipo: { type: "string" }, notas: { type: "string" }, ligar_a: { type: "number" }, rotulo: { type: "string" }, de_id: { type: "number" }, para_id: { type: "number" } }, required: ["op"] } },
   { name: "ver_prospeccao", description: "Prospecção de psicólogos e clínicas: totais por etapa e os melhores prospects para abordar. Sem telefone nem e-mail.", input_schema: { type: "object", properties: {} } },
   { name: "planejar", description: "Põe um post ou uma tarefa na semana atual do planejamento. Interno e reversível; executa direto. dia: 0 segunda a 6 domingo (só para post).", input_schema: { type: "object", properties: { titulo: { type: "string" }, tipo: { type: "string", enum: ["post", "tarefa"] }, dia: { type: "integer" }, formato: { type: "string", description: "reel, carrossel, estático, stories…" }, responsavel: { type: "string", enum: ["Felipe Dalpra", "Cassio", "Felipe Augusto"] } }, required: ["titulo"] } },
   { name: "listar_planos", description: "Planos prontos por equipe (id, equipe, título, objetivo, passos).", input_schema: { type: "object", properties: {} } },
@@ -118,7 +123,7 @@ export function llmChat(brain: Brain, integrations: () => Integration[], cfg: Ll
     try {
       const { text: out, cost } = await toolLoop(
         cfg,
-        { system: `${SYSTEM}${voz ? SYSTEM_VOZ : ""}\n\nAgora é ${new Date(brain.clock()).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "full", timeStyle: "short" })}. Agentes (id = nome): ${agentList()}.`, messages: merged, tools: TOOLS, maxTokens: voz ? 500 : 1100, maxRounds: voz ? 6 : 8 },
+        { system: `${SYSTEM}${voz ? SYSTEM_VOZ : ""}\n\nAgora é ${new Date(brain.clock()).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "full", timeStyle: "short" })}. Agentes (id = nome): ${agentList()}.\n\nPontos do mapa da empresa (use ver_mapa para ler as notas): ${mapaResumo(brain)}.`, messages: merged, tools: TOOLS, maxTokens: voz ? 500 : 1100, maxRounds: voz ? 6 : 8 },
         async (name, input) => {
           switch (name) {
             case "consultar_dados":
@@ -160,6 +165,10 @@ export function llmChat(brain: Brain, integrations: () => Integration[], cfg: Ll
               return cap(verPlanejamento(brain, typeof input.semana === "string" ? input.semana : undefined));
             case "ver_prospeccao":
               return cap(verProspeccao(brain));
+            case "ver_mapa":
+              return cap(mapaLer(brain, input), 16_000);
+            case "atualizar_mapa":
+              return mapaAtualizar(brain, input);
             case "planejar":
               return planejar(brain, { titulo: String(input.titulo ?? ""), tipo: String(input.tipo ?? "tarefa"), dia: Number.isInteger(input.dia) ? Number(input.dia) : undefined, formato: String(input.formato ?? ""), responsavel: String(input.responsavel ?? "") });
             case "listar_planos":
