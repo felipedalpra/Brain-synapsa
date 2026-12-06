@@ -90,14 +90,17 @@ export function balancoOficial(db: Db, agora: number) {
   ];
   const soma = meses.map((_, i) => r2(base.reduce((t, x) => t + x.saldos[i]!, 0)));
   const dif = soma.map((v) => (v === 0 ? 0 : r2(-v)));
-  const contasBal: ContaBalancete[] = [...base, { codigo: "9.9.99", nome: "Diferenças a conciliar (receita declarada × caixa e lançamentos)", grupo: dif.every((v) => v >= 0) ? "Ativo" : "Passivo", saldos: dif }];
+  const NOME_DIF = "Diferenças a conciliar (receita declarada × caixa e lançamentos)";
+  const contasBal: ContaBalancete[] = [...base, { codigo: "9.9.99", nome: NOME_DIF, grupo: dif.every((v) => v >= 0) ? "Ativo" : "Passivo", saldos: dif }];
 
   contasBal.forEach((x) => { x.saldos = x.saldos.map((v) => r2(v)); });
   const G = (g: ContaBalancete["grupo"]) => contasBal.filter((x) => x.grupo === g);
   const val = (x: ContaBalancete, i: number, credora: boolean) => r2(credora ? -x.saldos[i]! : x.saldos[i]!);
   const tot = (l: LinhaBalanco[]) => meses.map((_, i) => r2(l.reduce((t, x) => t + x.valores[i]!, 0)));
-  const ativoL: LinhaBalanco[] = G("Ativo").map((x) => ({ label: x.nome, tipo: "item", valores: meses.map((_, i) => val(x, i, false)) }));
-  const passivoL: LinhaBalanco[] = G("Passivo").map((x) => ({ label: x.nome, tipo: "item", valores: meses.map((_, i) => val(x, i, true)) }));
+  // A diferença muda de lado conforme o mês: devedora vai para o ativo, credora para o passivo.
+  const difLinha = (credora: boolean): LinhaBalanco => ({ label: `${NOME_DIF}${credora ? " (credora)" : " (devedora)"}`, tipo: "item", valores: dif.map((v) => r2(credora ? (v < 0 ? -v : 0) : v > 0 ? v : 0)) });
+  const ativoL: LinhaBalanco[] = [...G("Ativo").filter((x) => x.codigo !== "9.9.99").map((x) => ({ label: x.nome, tipo: "item" as const, valores: meses.map((_, i) => val(x, i, false)) })), ...(dif.some((v) => v > 0) ? [difLinha(false)] : [])];
+  const passivoL: LinhaBalanco[] = [...G("Passivo").filter((x) => x.codigo !== "9.9.99").map((x) => ({ label: x.nome, tipo: "item" as const, valores: meses.map((_, i) => val(x, i, true)) })), ...(dif.some((v) => v < 0) ? [difLinha(true)] : [])];
   const lucros = meses.map((_, i) => r2(-[...G("Receitas"), ...G("Custos e despesas")].reduce((t, x) => t + x.saldos[i]!, 0)));
   const plL: LinhaBalanco[] = [
     ...G("Patrimônio líquido").map((x) => ({ label: x.nome, tipo: "item" as const, valores: meses.map((_, i) => val(x, i, true)) })),
