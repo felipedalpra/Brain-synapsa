@@ -79,7 +79,7 @@ export function balancoOficial(db: Db, agora: number) {
     { codigo: "1.1.02.001", nome: "Clientes a receber", grupo: "Ativo", saldos: receber },
     { codigo: "2.1.01.001", nome: "Fornecedores e contas a pagar", grupo: "Passivo", saldos: fornecedores.map((v) => -v) },
     { codigo: "2.1.02.001", nome: "Simples Nacional (DAS) a recolher", grupo: "Passivo", saldos: das.map((v) => -v) },
-    { codigo: "2.1.03.001", nome: "Pagamentos fora do Inter a regularizar", grupo: "Passivo", saldos: foraInter.map((v) => -v) },
+    { codigo: "2.1.03.001", nome: "Adiantamentos de sócio a reembolsar (cartão do Felipe)", grupo: "Passivo", saldos: foraInter.map((v) => -v) },
     { codigo: "3.1.01", nome: "Capital social", grupo: "Patrimônio líquido", saldos: meses.map(() => -c.capitalSocial) },
     { codigo: "3.1.02", nome: "(-) Capital a integralizar", grupo: "Patrimônio líquido", saldos: meses.map(() => aIntegralizar) },
     { codigo: "4.1.01", nome: "Receita bruta de serviços", grupo: "Receitas", saldos: receitaAc.map((v) => -v) },
@@ -128,7 +128,7 @@ export function balancoOficial(db: Db, agora: number) {
     notas: [
       "Regime de competência, no mesmo período e com o mesmo resultado da DRE contábil. Valores em R$.",
       "Caixa = soma do extrato do Inter (mais o saldo inicial configurado). Clientes a receber e fornecedores vêm das contas lançadas no Brain; o DAS a recolher é o DAS e os juros da competência menos o que já foi pago.",
-      `Pagamentos fora do Inter (cartão ou terceiros) ficam no passivo até serem regularizados. Hoje: ${(foraInter[n - 1] ?? 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}.`,
+      `Despesas da empresa pagas no cartão pessoal do Felipe ficam no passivo como adiantamento de sócio até serem reembolsadas. Hoje: ${(foraInter[n - 1] ?? 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}.`,
       `Capital social de ${c.capitalSocial.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}${aIntegralizar > 0 ? `, com ${aIntegralizar.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} ainda não integralizado (conta redutora do patrimônio líquido)` : ", integralizado"}.`,
       maxDif > 0 ? "A conta 'Diferenças a conciliar' junta o que a receita declarada, o caixa e os lançamentos ainda não explicam (prazo de recebimento do Stripe, pagamentos de sócios, lançamentos sem conta). O contador deve zerá-la antes de enviar a investidores." : "Todos os lançamentos estão conciliados.",
       "Demonstração gerencial, não auditada.",
