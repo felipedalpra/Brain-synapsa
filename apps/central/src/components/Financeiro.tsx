@@ -11,6 +11,7 @@ import { useBrain } from "../store";
 import { avisos } from "./Avisos";
 import { FinDre } from "./FinDre";
 import { FinDreOficial } from "./FinDreOficial";
+import { FinBalanco } from "./FinBalanco";
 import { FinLancar } from "./FinLancar";
 import { FinAquisicao } from "./FinAquisicao";
 import { useInspetor, NumClick, verAssinaturas } from "./Inspetor";
@@ -964,6 +965,7 @@ export function Financeiro() {
           ["resumo", "Resumo"],
           ["dre", "DRE"],
           ["dreoficial", "DRE contábil"],
+          ["balanco", "Balanço"],
           ["fluxo", "Fluxo de caixa"],
           ["contas", "Contas"],
           ["projecao", "Proje\xE7\xE3o"],
@@ -1196,6 +1198,7 @@ export function Financeiro() {
       ) : null}
       {u === "dre" ? <FinDre d={a} atualizar={t} /> : null}
       {u === "dreoficial" ? <FinDreOficial /> : null}
+      {u === "balanco" ? <FinBalanco /> : null}
       {u === "fluxo" ? <FinSaldoInter d={a} /> : null}
       {u === "cadastros" ? (
         <div className="dash-grid">

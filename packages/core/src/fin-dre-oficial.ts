@@ -98,6 +98,7 @@ export function dreOficial(db: Db, agora: number) {
     vazio: false as const,
     meses: meses.map((m, i) => ({ mes: m, rotulo: rotulo(m), status: status[i]! })),
     linhas,
+    series: { receita, das, juros: meses.map((m) => fisc.get(m)?.juros ?? 0), cmv, opex: opex.map((o) => ({ cat: o.c, valores: o.v })), financeiras: meses.map((m) => cat("Financeiras")[meses.indexOf(m)]!), resultado },
     conciliacao: {
       brain: recBrain,
       declarada: meses.map((m) => fisc.get(m)?.receita ?? null),

@@ -30,6 +30,7 @@ import { receberWebhook } from "./webhook-resend";
 import { autoSet, rodarRotina, rotinaSet, avancar as prospAvancar, descartar as prospDescartar, enviarAoCrm, iniciarDescoberta, iniciarEnriquecimento, prospeccaoPainel } from "./prospeccao";
 import { sincronizarFaturasStripe } from "./fin-stripe";
 import { dreOficial, removerFiscal, salvarFiscal } from "./fin-dre-oficial";
+import { balancoOficial, salvarBalancoConfig } from "./fin-balanco";
 import { sincronizarAssinaturasStripe } from "./handlers";
 import { conciliar, finAddCobranca, finAddConta, finAddExtrato, finAddManual, finDesfazerPagamento, finClassificarExtrato, finIgnorarExtrato, finPagarConta, finDetalhe, finPainel, finRemoverCobranca, finRemoverConta, finRemoverManual, finSetAliquota, finSetCobranca, finSetPremissas, finNovaVenda, type ContaIn, type ExtratoIn, type VendaIn } from "./fin";
 import { TEAMS, AGENTS } from "@brain/shared";
@@ -205,6 +206,7 @@ export function createHandler(svc: Services): (req: Request) => Promise<Response
       if (req.method === "GET" && url.pathname === "/api/financeiro/aquisicao") return out(200, aquisicaoPainel(brain));
       if (req.method === "GET" && url.pathname === "/api/financeiro") return out(200, finPainel(brain.db, brain.clock()));
       if (req.method === "GET" && url.pathname === "/api/financeiro/dre-oficial") return out(200, dreOficial(brain.db, brain.clock()));
+      if (req.method === "GET" && url.pathname === "/api/financeiro/balanco") return out(200, balancoOficial(brain.db, brain.clock()));
       if (req.method === "GET" && url.pathname === "/api/financeiro/detalhe") return out(200, finDetalhe(brain.db, brain.clock(), url.searchParams.get("linha") ?? "", url.searchParams.get("mes") ?? "", url.searchParams.get("base") === "caixa" ? "caixa" : "competencia"));
       if (req.method === "GET" && url.pathname === "/api/voz") return out(200, { neural: !!svc.env.OPENAI_API_KEY, voz: svc.env.VOZ_JARVIS ?? "onyx" });
       if (req.method === "GET" && url.pathname === "/api/instinct") return out(200, instinctPainel(brain, svc.env));
@@ -409,6 +411,7 @@ export function createHandler(svc: Services): (req: Request) => Promise<Response
           return id;
         };
         if (rota === "fiscal") { const mes = salvarFiscal(brain.db, agora, body as never); brain.audit("voce", "fin_fiscal_salvo", mes); return out(200, dreOficial(brain.db, agora)); }
+        if (rota === "balanco-config") { salvarBalancoConfig(brain.db, body as never); brain.audit("voce", "fin_balanco_config", JSON.stringify(body).slice(0, 200)); return out(200, balancoOficial(brain.db, agora)); }
         if (rota === "fiscal/remover") { removerFiscal(brain.db, body.mes); return out(200, dreOficial(brain.db, agora)); }
         if (rota === "campanha") return out(200, { id: salvarCampanha(brain, body as never) });
         if (rota === "churn-ignorar") { definirChurnIgnorar(brain, (body as { assinaturas?: unknown }).assinaturas); return out(200, { ok: true }); }
