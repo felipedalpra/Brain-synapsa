@@ -1,3 +1,4 @@
+import { ehTeste } from "./fin-teste";
 import { sincronizarFaturasStripe } from "./fin-stripe";
 import { painel as instinctPainel, sincronizar as instinctSincronizar } from "./instinct";
 import { mrrBySource, stripeToRow } from "./mrr";
@@ -31,7 +32,7 @@ const allSubs = (brain: Brain) => rows<SubscriptionRow>(brain.db, "select source
 
 /** Lê as assinaturas do Stripe e atualiza a tabela subscriptions (MRR). */
 export async function sincronizarAssinaturasStripe(brain: Brain, env: Record<string, string | undefined>, now: number): Promise<{ n: number; note: string }> {
-  const synced = (await fetchStripeSubs(env.STRIPE_READ_KEY!)).map(stripeToRow);
+  const synced = (await fetchStripeSubs(env.STRIPE_READ_KEY!)).map(stripeToRow).filter((r) => !ehTeste(brain.db, r.label));
   tx(brain.db, () => {
     run(brain.db, "delete from subscriptions where source = 'stripe' and origin = 'informado'");
     for (const r of synced) {

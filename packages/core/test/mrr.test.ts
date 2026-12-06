@@ -102,3 +102,19 @@ describe("descontos que acabam", () => {
     expect(stripeToRow(base).label).toBe("cus_X");
   });
 });
+
+import { definirTeste, ehTeste } from "../src/fin-teste";
+describe("clientes de teste do Stripe", () => {
+  it("reconhece o nome sem acento nem caixa e apaga o que já foi sincronizado", async () => {
+    const { Brain } = await import("../src/brain");
+    const { openDb } = await import("../src/node-db");
+    const b = new Brain(openDb(":memory:"), () => Date.parse("2026-12-06T15:00:00Z"));
+    const { run } = await import("../src/sql");
+    run(b.db, "insert into subscriptions (source, external_id, label, list_price_brl, effective_price_brl, status, origin, updated_at) values ('stripe','sub_1','FELIPE A B M SANTOS',49,49,'active','sincronizado',1)");
+    run(b.db, "insert into fin_stripe_fatura (id, cliente_id, nome, data, valor, atualizado_em) values ('in_1','cus_1','Feliep Dalpra','2026-07-23',49,1)");
+    const r = definirTeste(b.db, ["felipe a b m santos", "FELIEP DALPRA"]);
+    expect(r).toMatchObject({ removidasAssinaturas: 1, removidasFaturas: 1 });
+    expect(ehTeste(b.db, "Feliep  Dalpra")).toBe(true);
+    expect(ehTeste(b.db, "Maria")).toBe(false);
+  });
+});

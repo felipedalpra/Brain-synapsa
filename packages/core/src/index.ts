@@ -17,6 +17,7 @@ export * from "./envio";
 export * from "./fin";
 export * from "./fin-dre-oficial";
 export * from "./fin-balanco";
+export * from "./fin-teste";
 export * from "./fin-import";
 export * from "./fin-proj";
 export * from "./guardiao";

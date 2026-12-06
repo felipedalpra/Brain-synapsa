@@ -1,3 +1,4 @@
+import { ehTeste } from "./fin-teste";
 import type { Brain } from "./brain";
 import { brtDay } from "./brain";
 import { rows, run, tx } from "./sql";
@@ -35,7 +36,7 @@ export async function fetchFaturasPagas(key: string, f: typeof fetch = fetch): P
 export async function sincronizarFaturasStripe(brain: Brain, env: Record<string, string | undefined>, f: typeof fetch = fetch): Promise<{ ok: boolean; faturas: number; erro?: string }> {
   if (!env.STRIPE_READ_KEY) return { ok: false, faturas: 0, erro: "Sem STRIPE_READ_KEY." };
   try {
-    const inv = (await fetchFaturasPagas(env.STRIPE_READ_KEY, f)).filter((i) => i.currency.toLowerCase() === "brl" && i.amount_paid > 0);
+    const inv = (await fetchFaturasPagas(env.STRIPE_READ_KEY, f)).filter((i) => i.currency.toLowerCase() === "brl" && i.amount_paid > 0 && !ehTeste(brain.db, i.customer_name || i.customer_email || i.customer));
     const agora = brain.clock();
     tx(brain.db, () => {
       for (const i of inv) {
