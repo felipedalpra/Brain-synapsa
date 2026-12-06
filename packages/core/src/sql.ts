@@ -316,6 +316,16 @@ create table if not exists fin_fiscal (
   juros real not null default 0,   -- juros e multa pagos nesse mês por atraso de guia
   atualizado_em integer not null
 );
+create table if not exists fin_relatorio (
+  id integer primary key autoincrement,
+  tipo text not null,              -- dre, balanco, balancete, conciliacao
+  ref text not null,               -- último mês coberto (AAAA-MM)
+  gerado_em integer not null,
+  gatilho text not null,           -- manual ou automatico
+  hash text not null,              -- só guarda versão nova se o conteúdo mudou
+  conteudo text not null
+);
+create index if not exists idx_fin_relatorio_tipo on fin_relatorio(tipo, id);
 create index if not exists idx_fin_extrato_data on fin_extrato(data);
 create index if not exists idx_fin_contas_venc on fin_contas(vencimento);
 create index if not exists idx_deliverables_at on deliverables(at desc);
