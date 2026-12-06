@@ -120,3 +120,23 @@ export function lerRelatorio(db: Db, id: number): (Relatorio & { id: number; tip
   const a = row<{ id: number; tipo: TipoRelatorio; gerado_em: number; gatilho: string; conteudo: string }>(db, "select id, tipo, gerado_em, gatilho, conteudo from fin_relatorio where id = ?", id);
   return a ? { ...(JSON.parse(a.conteudo) as Relatorio), id: a.id, tipo: a.tipo, geradoEm: a.gerado_em, gatilho: a.gatilho } : null;
 }
+
+const fmt = (n: number) => n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const quando = (ms: number) => new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+
+/** Texto para o Jarvis: sem tipo, o índice do que existe; com tipo, a última versão em tabela. `gerar` guarda uma versão com os dados de agora antes de ler. */
+export function relatorioTexto(db: Db, agora: number, tipo?: string, gerar = false): string {
+  if (gerar) gerarRelatorios(db, agora, "manual", true);
+  const l = listarRelatorios(db);
+  if (!tipo) {
+    const linhas = l.tipos.map((t) => `- ${t.tipo}: ${t.titulo}. ${t.versoes.length ? `${t.versoes.length} versão(ões), a última de ${quando(t.versoes[0]!.geradoEm)} (até ${t.versoes[0]!.ref}).` : "ainda sem versão."}`);
+    return `Relatórios financeiros (geração automática ${l.auto ? "ligada" : "desligada"}). Peça um por tipo: dre, balanco, balancete ou conciliacao.\n${linhas.join("\n")}`;
+  }
+  const t = l.tipos.find((x) => x.tipo === tipo);
+  if (!t) return `Tipo desconhecido. Use: ${TIPOS.join(", ")}.`;
+  if (!t.versoes.length) return `Ainda não há ${t.titulo}. Lance o PGDAS-D de um mês (aba DRE contábil) ou chame de novo com gerar=true.`;
+  const r = lerRelatorio(db, t.versoes[0]!.id)!;
+  const cab = ["", ...r.meses.map((m) => `${m.rotulo}${m.status === "provisorio" ? "*" : ""}`), ...(r.linhas.some((x) => x.total !== undefined) ? ["Total"] : [])].join(" | ");
+  const corpo = r.linhas.map((x) => [x.label, ...x.valores.map((v) => (x.tipo === "grupo" ? "" : x.tipo === "pct" ? `${v}%` : fmt(v))), ...(x.total !== undefined && x.tipo !== "pct" && x.tipo !== "grupo" ? [fmt(x.total)] : [])].join(" | "));
+  return `${r.titulo}, versão de ${quando(r.geradoEm)} (${r.gatilho === "automatico" ? "gerada sozinha" : "gerada por pedido"}). Valores em R$; * = mês provisório (sem PGDAS-D).\n${cab}\n${corpo.join("\n")}\n\nNotas:\n${r.notas.map((n) => `- ${n}`).join("\n")}`;
+}

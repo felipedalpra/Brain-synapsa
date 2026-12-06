@@ -52,3 +52,17 @@ describe("Relatórios financeiros", () => {
     expect(gerarRelatorios(b.db, T, "manual", true).gerados.length).toBe(4);
   });
 });
+
+import { relatorioTexto } from "../src/fin-relatorios";
+describe("Relatórios para o Jarvis", () => {
+  it("lista o índice, lê a última versão em tabela e gera sob pedido", () => {
+    const b = mk();
+    expect(relatorioTexto(b.db, T)).toContain("ainda sem versão");
+    salvarFiscal(b.db, T, { mes: "2026-10", receita: 447, irpj: 17.32, csll: 10.39, cofins: 9.77, pis: 2.11, cpp: 19.99, iss: 9.7 });
+    const t = relatorioTexto(b.db, T, "dre", true);
+    expect(t).toContain("DRE contábil");
+    expect(t).toContain("447,00");
+    expect(relatorioTexto(b.db, T, "balanco")).toContain("Total do ativo");
+    expect(relatorioTexto(b.db, T, "xyz")).toContain("Tipo desconhecido");
+  });
+});
