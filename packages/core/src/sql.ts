@@ -304,6 +304,18 @@ create table if not exists fin_config (
   chave text primary key,
   valor text not null
 );
+create table if not exists fin_fiscal (
+  mes text primary key,            -- AAAA-MM de competência
+  receita real not null,           -- receita bruta declarada no PGDAS-D
+  irpj real not null default 0,
+  csll real not null default 0,
+  cofins real not null default 0,
+  pis real not null default 0,
+  cpp real not null default 0,
+  iss real not null default 0,
+  juros real not null default 0,   -- juros e multa pagos nesse mês por atraso de guia
+  atualizado_em integer not null
+);
 create index if not exists idx_fin_extrato_data on fin_extrato(data);
 create index if not exists idx_fin_contas_venc on fin_contas(vencimento);
 create index if not exists idx_deliverables_at on deliverables(at desc);

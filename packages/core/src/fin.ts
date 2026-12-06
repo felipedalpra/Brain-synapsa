@@ -469,6 +469,13 @@ function movimentosCompetencia(ext: ExtRow[], contas: ContaRow[], hoje: string, 
   return { entradas, despesas };
 }
 
+/** Movimentos por competência (receita e despesa), os mesmos que alimentam a DRE gerencial. Usado pela DRE contábil. */
+export function finMovimentosCompetencia(db: Db, agora: number): { entradas: FinMov[]; despesas: FinMov[] } {
+  const ext = rows<ExtRow>(db, "select id, data, descricao, valor, categoria, conta_id, fonte from fin_extrato order by data, id");
+  const contas = rows<ContaRow>(db, "select id, tipo, descricao, contraparte, categoria, vencimento, valor, pago_em, extrato_id, grupo, obs from fin_contas order by vencimento, id");
+  return movimentosCompetencia(ext, contas, brtDay(agora), faturasStripe(db), subsDe(db), nomesStripe(db));
+}
+
 /** Lançamentos que compõem uma célula da DRE. `linha` = rótulo da linha; `mes` = AAAA-MM. */
 export function finDetalhe(db: Db, agora: number, linha: string, mes: string, base: "competencia" | "caixa" = "competencia") {
   const ext = rows<ExtRow>(db, "select id, data, descricao, valor, categoria, conta_id, fonte from fin_extrato order by data, id");

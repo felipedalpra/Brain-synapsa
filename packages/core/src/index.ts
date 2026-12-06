@@ -15,6 +15,7 @@ export * from "./dispatch";
 export * from "./emitter";
 export * from "./envio";
 export * from "./fin";
+export * from "./fin-dre-oficial";
 export * from "./fin-import";
 export * from "./fin-proj";
 export * from "./guardiao";
