@@ -14,39 +14,55 @@ Use as mesmas variáveis do post do dia: `BRAIN_URL` e `IG_TOKEN` (o token só l
 5. Entregue num único POST: `curl -s -X POST -H "authorization: Bearer $IG_TOKEN" -H "content-type: application/json" --data @reels.json "$BRAIN_URL/api/reels/entrega"` com `{"semana":"<semana do contexto>","reels":[{"dia":0,"titulo":"...","categoria":"educação","responsavel":"Felipe Dalpra","roteiro":"..."}]}`. Monte o JSON com python (`json.dump(..., ensure_ascii=False)`). Se a resposta trouxer `rejeitados`, reescreva só esses (outro título/ângulo, ou sem o trecho apontado) e reenvie, no máximo 2 vezes.
 6. No resumo final: a semana, os títulos por dia com a categoria e se algum foi rejeitado.
 
+## Direção criativa (leia antes de escrever qualquer reel)
+
+O alvo é o nível dos melhores perfis de software para psicólogos no Brasil: vídeo que mostra uma cena ou a plataforma em uso, na linguagem de quem atende, e não aula falada para a câmera. Referências de estilo (nunca cite o nome de nenhuma): demonstrações curtas de uma tarefa do consultório sendo resolvida na tela ("sessão vira prontuário sem digitar", cadastrar paciente, migrar dados, sigilo), vídeos de psicólogos contando a própria rotina e conversas curtas com colegas.
+
+O que os reels ruins faziam e acabou:
+- Gancho abstrato ("metade dos problemas do consultório começa numa conversa que não aconteceu"). Gancho agora é uma CENA ou uma DOR dita como o psicólogo diria: "Terminou a sessão e você ainda tem 40 minutos de prontuário pra escrever." Ou é uma AÇÃO na tela nos primeiros 2 segundos.
+- Felipe explicando conceito em pé, olhando a câmera, por 50 segundos. Agora todo reel tem coisa para FILMAR: tela da plataforma em uso, cena de consultório (sem paciente), tela do celular, caderno, WhatsApp, planilha.
+- Bastidor de processo interno que o psicólogo não liga (filtro de posts, vocabulário da empresa). Bastidor só vale se mostrar algo que o psicólogo reconhece ou usa.
+- Texto de apoio genérico ("organize-se", "comece organizado"). Sempre uma situação específica: horário, ferramenta, número de pacientes plausível, a frase que o paciente diz.
+
+Formatos (escolha um por reel; na semana, no mínimo 3 formatos diferentes):
+1. **Demo em tela**: uma tarefa só, 20 a 35 s, gravação da plataforma com texto na tela e pouca fala. Ex.: cadastrar paciente e ver a agenda, gerar a cobrança do mês, montar o perfil público, ver o financeiro do mês. Só recurso que EXISTE hoje.
+2. **Cena / POV**: uma situação reconhecível em 3 a 4 cenas, texto na tela, trilha, sem explicar. Termina em virada ("e se isso já estivesse pronto?") ou em pergunta. Ex.: domingo à noite fechando o financeiro do consultório; cinco abas abertas para achar um paciente.
+3. **Antes e depois da rotina**: o jeito antigo (papel, planilha, WhatsApp, vários apps) contra a tela da Synapsa fazendo a mesma coisa. Sem número inventado.
+4. **Pergunta para colega** (conversa): Felipe faz UMA pergunta a um psicólogo(a) real, que responde em 15 a 25 s. O roteiro traz a pergunta, o porquê dela e o que fazer se a resposta for fraca. Só com autorização da pessoa; nunca roteirizar a fala dela.
+5. **Fundador conta uma decisão**: o Felipe conta uma coisa específica que mudou no produto por causa de um psicólogo e mostra como ficou na tela. Só fato que esteja no contexto; sem cliente identificável.
+
+Regras de escrita:
+- Fala: frases de até 12 palavras, jeito de falar e não de escrever, nada de "então, galera". Texto na tela: até 7 palavras por quadro.
+- Cada reel tem UM momento de tela ou cena que valha o vídeo sozinho.
+- Mostre o desafio primeiro, o recurso depois, e o recurso ocupa menos de metade do tempo.
+- Educação continua existindo, mas vem como cena ou demo (ex.: "como precificar" mostrado no cálculo de uma planilha na tela), nunca como lista falada.
+
 ## Formato do roteiro (campo `roteiro`, texto simples com quebras de linha, até 2.000 caracteres)
 
 ```
-Categoria: <categoria> · Pilar: <pilar> · Fase: <fase da carreira> · Duração: <45 a 60 s>
+Categoria: <categoria> · Formato: <demo em tela | cena POV | antes e depois | pergunta para colega | fundador> · Pilar: <pilar> · Duração: <20 a 45 s>
 
-GANCHO (0 a 3 s)
-<frase falada> + "Texto na tela: ..."
+CENA 1 (0 a 3 s): <o que aparece> | Fala: "<...>" ou "sem fala" | Texto na tela: "<...>"
+CENA 2 (...): ...
+CENA 3 (...): ...
+(de 3 a 6 cenas)
+FINAL (últimos 3 a 5 s): <a virada ou a pergunta> | CTA: <uma ação só: comentar, salvar ou link na bio>
 
-DESENVOLVIMENTO
-1. (tempo) ...
-2. (tempo) ...
-3. (tempo) ...
-
-FECHAMENTO (últimos 5 a 8 s)
-<frase falada, com uma pergunta ou um pedido só>
-
-CTA: <uma ação só: comentar, salvar ou link na bio>
+O QUE GRAVAR
+<lista objetiva: que tela abrir e com que dados de exemplo (fictícios), que cena filmar, que ângulo, que trilha. Nada de paciente real na tela.>
 
 LEGENDA SUGERIDA
-<60 a 110 palavras, termina com pergunta, 4 a 6 hashtags>
-
-GRAVAÇÃO
-<dicas práticas: enquadramento, o que mostrar na tela, o que não mostrar>
+<50 a 90 palavras, primeira linha forte, termina com pergunta, 4 a 6 hashtags>
 ```
 
 A primeira linha do roteiro SEMPRE começa com `Categoria:` (o Brain lê a categoria dali).
 
 ## O que cada categoria é
 
-- **educação**: ensina algo aplicável ao consultório ou à carreira (preço da sessão, indicadores, rotina, organização, marketing ético, CNPJ, primeiros pacientes, o que a IA pode e não pode fazer). Não vende nada.
-- **bastidores**: o Felipe mostra como a Synapsa funciona por dentro (como planeja a semana, como o time se divide, como uma funcionalidade é decidida e construída). Só fatos que estejam no contexto; nunca cliente, lead ou paciente identificável aparecendo.
-- **história**: de onde a Synapsa veio e por que mudou (começou resolvendo a rotina do consultório e passou a acompanhar a carreira inteira do psicólogo), aprendizados, decisões de produto. Sem data, número de usuários ou resultado inventados.
-- **conversão**: leva a uma ação (criar conta gratuita, conhecer o perfil público no diretório synapsa.chat/psicologos, ver a plataforma). Mostra o desafio real antes da solução e pede uma ação só, de preferência "link na bio", com `utm_campaign=reel_<tema>`.
+- **educação**: resolve uma dúvida real do consultório numa cena ou numa demo. Não vende.
+- **bastidores**: mostra a plataforma por dentro ou como uma coisa que o psicólogo usa foi decidida. Só fatos do contexto; nunca cliente, lead ou paciente identificável.
+- **história**: uma decisão de produto concreta, contada com um detalhe específico e como ficou na tela. Sem data, número de usuários ou resultado inventados.
+- **conversão**: demo ou cena que termina numa ação (criar conta gratuita, ver o perfil público em synapsa.chat/psicologos, conhecer a plataforma). Desafio real antes da solução; uma ação só, de preferência "link na bio" com `utm_campaign=reel_<tema>`.
 
 ## Posicionamento
 
@@ -61,4 +77,4 @@ Prometer resultado clínico, cura ou garantia; "100%"; desconto, promoção, cup
 
 ## Voz
 
-Frases curtas, humanas, sem "dicas incríveis", "você sabia?" ou jargão. Roteiro para o Felipe falar para a câmera. Um reel = uma ideia.
+Frases curtas, humanas, de quem convive com psicólogos. Sem "dicas incríveis", "você sabia?", "gente" nem jargão de tecnologia. Um reel = uma ideia, e a ideia aparece na tela.
