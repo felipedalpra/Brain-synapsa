@@ -31,7 +31,7 @@ describe("Relatórios financeiros", () => {
     const linha = (n: string) => r.linhas.find((x) => x.label.startsWith(n))!;
     expect(linha("(-) Repasses do Stripe").valores[0]).toBe(83.5);
     expect(linha("Pix, boleto e outros").valores[0]).toBe(350);
-    expect(linha("Declarada menos Pix").valores[0]).toBe(349);
+    expect(linha("Declarada sem Stripe menos Pix").valores[0]).toBe(349);
   });
 
   it("vendas do Stripe sem declaração viram receita a incluir e DAS adicional", () => {
@@ -42,6 +42,12 @@ describe("Relatórios financeiros", () => {
     const id = listarRelatorios(b.db).tipos.find((t) => t.tipo === "conciliacao")!.versoes[0]!.id;
     const r = lerRelatorio(b.db, id)!;
     expect(r.linhas.find((x) => x.label.startsWith("DAS adicional"))!.valores[0]).toBe(7.6);
+    salvarFiscal(b.db, T, { mes: "2026-10", receita: 447, receitaStripe: 49 });
+    gerarRelatorios(b.db, T, "manual");
+    const id2 = listarRelatorios(b.db).tipos.find((t) => t.tipo === "conciliacao")!.versoes[0]!.id;
+    const r2 = lerRelatorio(b.db, id2)!;
+    expect(r2.linhas.find((x) => x.label.startsWith("Stripe não declarado"))!.valores[0]).toBe(0);
+    expect(() => salvarFiscal(b.db, T, { mes: "2026-10", receita: 10, receitaStripe: 49 })).toThrow();
   });
 
   it("com a geração automática desligada, só o botão gera", () => {

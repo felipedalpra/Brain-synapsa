@@ -12,7 +12,7 @@ const ROT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out
 const rotulo = (m: string) => `${ROT[Number(m.slice(5)) - 1]}/${m.slice(2, 4)}`;
 const soma = (m: string, a = 1) => { const t = Number(m.slice(0, 4)) * 12 + Number(m.slice(5)) - 1 + a; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`; };
 
-export interface FiscalIn { mes?: unknown; receita?: unknown; irpj?: unknown; csll?: unknown; cofins?: unknown; pis?: unknown; cpp?: unknown; iss?: unknown; juros?: unknown }
+export interface FiscalIn { mes?: unknown; receita?: unknown; irpj?: unknown; csll?: unknown; cofins?: unknown; pis?: unknown; cpp?: unknown; iss?: unknown; juros?: unknown; receitaStripe?: unknown }
 interface FiscalRow { mes: string; receita: number; irpj: number; csll: number; cofins: number; pis: number; cpp: number; iss: number; juros: number }
 
 const valor = (v: unknown, nome: string, padrao?: number): number => {
@@ -30,12 +30,18 @@ export function salvarFiscal(db: Db, agora: number, i: FiscalIn): string {
   run(db, `insert into fin_fiscal (mes, receita, irpj, csll, cofins, pis, cpp, iss, juros, atualizado_em) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     on conflict(mes) do update set receita = excluded.receita, irpj = excluded.irpj, csll = excluded.csll, cofins = excluded.cofins, pis = excluded.pis, cpp = excluded.cpp, iss = excluded.iss, juros = excluded.juros, atualizado_em = excluded.atualizado_em`,
     mes, v.receita, v.irpj, v.csll, v.cofins, v.pis, v.cpp, v.iss, v.juros, agora);
+  if (i.receitaStripe !== undefined && i.receitaStripe !== null && i.receitaStripe !== "") {
+    const st = valor(i.receitaStripe, "a receita do Stripe");
+    if (st > v.receita) throw new BrainError("invalid", "A receita do Stripe não pode passar da receita do mês.");
+    run(db, "insert into fin_fiscal_stripe (mes, valor) values (?, ?) on conflict(mes) do update set valor = excluded.valor", mes, st);
+  }
   return mes;
 }
 
 export function removerFiscal(db: Db, mes: unknown): void {
   if (!MES.test(String(mes))) throw new BrainError("invalid", "Mês deve ser AAAA-MM.");
   run(db, "delete from fin_fiscal where mes = ?", String(mes));
+  run(db, "delete from fin_fiscal_stripe where mes = ?", String(mes));
 }
 
 export type LinhaOficial = { label: string; tipo: "total" | "item" | "sub" | "pct"; valores: number[]; total: number };

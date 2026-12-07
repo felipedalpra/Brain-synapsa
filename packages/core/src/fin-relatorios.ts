@@ -27,14 +27,18 @@ function conciliacao(db: Db, agora: number): Relatorio | null {
   const fat = rows<{ data: string; valor: number }>(db, "select data, valor from fin_stripe_fatura");
   const por = <T extends { data: string }>(l: T[], m: string, f: (x: T) => number) => r2(l.filter((x) => x.data.slice(0, 7) === m).reduce((s, x) => s + f(x), 0));
   const eStripe = (d: string) => /stripe|domic[ií]lio cart/i.test(d);
+  const stDecl = new Map(rows<{ mes: string; valor: number }>(db, "select mes, valor from fin_fiscal_stripe").map((x) => [x.mes, x.valor]));
   const declarada = meses.map((m, i) => decl[i] ?? 0);
   const entrou = meses.map((m) => por(ext, m.mes, (x) => x.valor));
   const stripe = meses.map((m) => por(ext, m.mes, (x) => (eStripe(x.descricao) ? x.valor : 0)));
   const pix = entrou.map((v, i) => r2(v - stripe[i]!));
-  const dif = meses.map((m, i) => (decl[i] === null ? 0 : r2(declarada[i]! - pix[i]!)));
+  const declStripe = meses.map((m, i) => (decl[i] === null ? 0 : stDecl.get(m.mes) ?? 0));
+  const declSemStripe = declarada.map((v, i) => r2(v - declStripe[i]!));
+  const difPix = meses.map((m, i) => (decl[i] === null ? 0 : r2(declSemStripe[i]! - pix[i]!)));
   const cheio = meses.map((m) => por(fat, m.mes, (x) => x.valor));
-  const naoDecl = meses.map((m, i) => (decl[i] === null ? 0 : cheio[i]!));
-  const das = naoDecl.map((v) => r2(v * ALIQUOTA));
+  const stripeNaoDecl = meses.map((m, i) => (decl[i] === null ? 0 : r2(cheio[i]! - declStripe[i]!)));
+  const pixNaoDecl = difPix.map((v) => (v < 0 ? r2(-v) : 0));
+  const das = meses.map((m, i) => r2((Math.max(stripeNaoDecl[i]!, 0) + pixNaoDecl[i]!) * ALIQUOTA));
   const tot = (v: number[]) => r2(v.reduce((s, x) => s + x, 0));
   const L = (label: string, tipo: LinhaRel["tipo"], valores: number[]): LinhaRel => ({ label, tipo, valores, total: tot(valores) });
   return {
@@ -42,17 +46,20 @@ function conciliacao(db: Db, agora: number): Relatorio | null {
     meses,
     linhas: [
       L("Receita declarada no PGDAS-D", "total", declarada),
+      L("Da qual vendas do Stripe", "sub", declStripe),
+      L("Declarada sem Stripe", "item", declSemStripe),
       L("Entrou no Inter (tudo)", "item", entrou),
       L("(-) Repasses do Stripe", "sub", stripe),
-      L("Pix, boleto e outros", "item", pix),
-      L("Declarada menos Pix, boleto e outros", "total", dif),
+      L("Pix, boleto e outros recebidos", "item", pix),
+      L("Declarada sem Stripe menos Pix, boleto e outros (negativo = recebido e não declarado)", "total", difPix),
       L("Vendas no Stripe, valor cheio", "item", cheio),
-      L("Se nenhum Stripe foi declarado: receita a incluir", "item", naoDecl),
+      L("Stripe não declarado (valor cheio menos o declarado)", "total", stripeNaoDecl),
       L("DAS adicional estimado (15,5%), sem juros e multa", "total", das),
     ],
     notas: [
       "Meses provisórios (sem PGDAS-D lançado) não entram nas linhas de diferença nem de DAS adicional.",
-      "Se parte das vendas do Stripe já foi declarada, o valor a incluir e o DAS adicional caem na mesma proporção. Só o contador confirma o que entrou em cada declaração.",
+      "Quanto do Stripe entrou em cada declaração é informado no formulário da aba DRE contábil (campo \"Vendas do Stripe incluídas\"). Um valor negativo em um mês, e positivo em outro, indica venda declarada em mês diferente do recebimento.",
+      "O DAS adicional soma o Stripe não declarado e o Pix recebido e não declarado. Só o contador confirma o que entrou em cada declaração e decide a retificação.",
       "Clientes de teste dos sócios já estão fora das faturas do Stripe.",
     ],
   };

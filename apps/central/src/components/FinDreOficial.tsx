@@ -42,7 +42,7 @@ function imprimir(r) {
 
 function FormFiscal({ r, onSalvo }) {
   const [aberto, setAberto] = React.useState(false);
-  const [f, setF] = React.useState({ mes: "", receita: "", irpj: "", csll: "", cofins: "", pis: "", cpp: "", iss: "", juros: "" });
+  const [f, setF] = React.useState({ mes: "", receita: "", irpj: "", csll: "", cofins: "", pis: "", cpp: "", iss: "", juros: "", receitaStripe: "" });
   const [ocupado, setOcupado] = React.useState(false);
   const campo = (k, rot, w = 90) => <label className="muted" style={{ display: "grid", gap: 2, fontSize: 12 }}>{rot}<input type="text" inputMode="decimal" className="seo-busca" style={{ width: w }} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value.replace(",", ".") })} aria-label={rot} /></label>;
   const salvar = async () => {
@@ -50,7 +50,7 @@ function FormFiscal({ r, onSalvo }) {
     try {
       const out = await api.finFiscal(f);
       avisos.push({ kind: "ok", title: `Dados fiscais de ${f.mes} salvos.` });
-      setF({ mes: "", receita: "", irpj: "", csll: "", cofins: "", pis: "", cpp: "", iss: "", juros: "" });
+      setF({ mes: "", receita: "", irpj: "", csll: "", cofins: "", pis: "", cpp: "", iss: "", juros: "", receitaStripe: "" });
       onSalvo(out);
     } catch (e) { avisos.push({ kind: "erro", title: e instanceof Error ? e.message : "Não consegui salvar." }); }
     finally { setOcupado(false); }
@@ -62,7 +62,7 @@ function FormFiscal({ r, onSalvo }) {
       {aberto ? (
         <>
           <div className="ig-acoes" style={{ flexWrap: "wrap", alignItems: "end" }}>
-            {campo("mes", "Mês (AAAA-MM)", 100)}{campo("receita", "Receita bruta")}{campo("irpj", "IRPJ", 70)}{campo("csll", "CSLL", 70)}{campo("cofins", "COFINS", 70)}{campo("pis", "PIS", 70)}{campo("cpp", "INSS/CPP", 70)}{campo("iss", "ISS", 70)}{campo("juros", "Juros/multa", 80)}
+            {campo("mes", "Mês (AAAA-MM)", 100)}{campo("receita", "Receita bruta")}{campo("irpj", "IRPJ", 70)}{campo("csll", "CSLL", 70)}{campo("cofins", "COFINS", 70)}{campo("pis", "PIS", 70)}{campo("cpp", "INSS/CPP", 70)}{campo("iss", "ISS", 70)}{campo("juros", "Juros/multa", 80)}{campo("receitaStripe", "Vendas do Stripe incluídas", 120)}
             <button type="button" className="btn btn-go" disabled={ocupado || !f.mes || f.receita === ""} onClick={salvar}>Salvar mês</button>
           </div>
         </>

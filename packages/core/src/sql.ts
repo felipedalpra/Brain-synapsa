@@ -316,6 +316,10 @@ create table if not exists fin_fiscal (
   juros real not null default 0,   -- juros e multa pagos nesse mês por atraso de guia
   atualizado_em integer not null
 );
+create table if not exists fin_fiscal_stripe (
+  mes text primary key,            -- AAAA-MM da declaração
+  valor real not null              -- quanto da receita declarada naquele mês são vendas do Stripe
+);
 create table if not exists fin_relatorio (
   id integer primary key autoincrement,
   tipo text not null,              -- dre, balanco, balancete, conciliacao
