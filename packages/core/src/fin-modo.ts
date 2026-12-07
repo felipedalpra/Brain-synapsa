@@ -3,7 +3,7 @@
 // É visão gerencial de contribuição, não demonstração contábil.
 import { BrainError } from "./brain";
 import { dreOficial } from "./fin-dre-oficial";
-import { finMovimentosCompetencia } from "./fin";
+import { categoria, finMovimentosCompetencia } from "./fin";
 import { isActive } from "./mrr";
 import { normalizaNome } from "./fin-teste";
 import { row, rows, run, type Db } from "./sql";
@@ -83,7 +83,14 @@ export function margemPorModo(db: Db, agora: number) {
   if (dre.vazio) return { vazio: true as const, aviso: dre.aviso };
   const cfg = modoConfig(db);
   const meses = dre.meses.map((m) => m.mes);
-  const { entradas, despesas } = finMovimentosCompetencia(db, agora);
+  const comp = finMovimentosCompetencia(db, agora);
+  const despesas = comp.despesas;
+  // Pix e boleto recebidos no Inter sem conta a receber lançada (ex.: o que vem de clínicas) também são receita do modo.
+  // Repasses do Stripe ficam de fora: as faturas do Stripe já entram pelo valor cheio.
+  const soltos = rows<{ id: number; data: string; descricao: string; valor: number; categoria: string | null }>(db, "select id, data, descricao, valor, categoria from fin_extrato where valor > 0 and conta_id is null and fonte <> 'avulso'")
+    .filter((e) => (e.categoria ?? "").trim().toLowerCase() !== "ignorar" && !/stripe|domic[ií]lio cart/i.test(e.descricao))
+    .map((e) => ({ data: e.data, valor: e.valor, cat: categoria(e.categoria, true), desc: e.descricao }));
+  const entradas = [...comp.entradas, ...soltos];
   const tot = (v: number[]) => r2(v.reduce((s, x) => s + x, 0));
   const noMes = <T extends { data: string }>(l: T[], m: string) => l.filter((x) => x.data.slice(0, 7) === m);
 
@@ -169,7 +176,7 @@ export function margemPorModo(db: Db, agora: number) {
     notas: [
       ...aviso,
       "Margem de contribuição = receita líquida do DAS menos custos diretos do modo. Resultado do modo = contribuição menos a parte dos custos compartilhados, rateados pela participação na receita do mês.",
-      "A receita aqui é a do Brain (competência, por cliente). A DRE contábil usa a receita declarada no PGDAS-D, então os totais podem diferir. O DAS do mês é dividido pela mesma participação.",
+      "A receita aqui é a do Brain por cliente: contas a receber, faturas do Stripe e Pix ou boleto recebidos no Inter sem conta lançada. A DRE contábil usa a receita declarada no PGDAS-D, então os totais podem diferir. O DAS do mês é dividido pela mesma participação.",
       "Implantação (setup) conta sempre como clínica. Cliente cujo nome está na lista de clínicas é clínica; o resto é autônomo.",
       "Custo com regra (ex.: tarifa do Stripe no autônomo) vai direto ao modo. Sem regra, é compartilhado e rateado. Ajuste as regras na configuração.",
       "Tarifas e juros de DAS entram no rateio. Demonstração gerencial, não auditada.",
