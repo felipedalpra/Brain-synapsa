@@ -13,6 +13,7 @@ import { FinDre } from "./FinDre";
 import { FinDreOficial } from "./FinDreOficial";
 import { FinBalanco } from "./FinBalanco";
 import { FinRelatorios } from "./FinRelatorios";
+import { FinMargem } from "./FinMargem";
 import { FinLancar } from "./FinLancar";
 import { FinAquisicao } from "./FinAquisicao";
 import { useInspetor, NumClick, verAssinaturas } from "./Inspetor";
@@ -967,6 +968,7 @@ export function Financeiro() {
           ["dre", "DRE"],
           ["dreoficial", "DRE contábil"],
           ["balanco", "Balanço"],
+          ["margem", "Margem por modo"],
           ["relatorios", "Relatórios"],
           ["fluxo", "Fluxo de caixa"],
           ["contas", "Contas"],
@@ -1201,6 +1203,7 @@ export function Financeiro() {
       {u === "dre" ? <FinDre d={a} atualizar={t} /> : null}
       {u === "dreoficial" ? <FinDreOficial /> : null}
       {u === "balanco" ? <FinBalanco /> : null}
+      {u === "margem" ? <FinMargem /> : null}
       {u === "relatorios" ? <FinRelatorios /> : null}
       {u === "fluxo" ? <FinSaldoInter d={a} /> : null}
       {u === "cadastros" ? (

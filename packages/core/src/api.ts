@@ -32,6 +32,7 @@ import { sincronizarFaturasStripe } from "./fin-stripe";
 import { dreOficial, removerFiscal, salvarFiscal } from "./fin-dre-oficial";
 import { balancoOficial, salvarBalancoConfig } from "./fin-balanco";
 import { definirTeste, nomesTeste } from "./fin-teste";
+import { margemPorModo, modoConfig, salvarModoConfig } from "./fin-modo";
 import { atualizarRelatorios, definirRelatoriosAuto, gerarRelatorios, lerRelatorio, listarRelatorios } from "./fin-relatorios";
 import { sincronizarAssinaturasStripe } from "./handlers";
 import { conciliar, finAddCobranca, finAddConta, finAddExtrato, finAddManual, finDesfazerPagamento, finClassificarExtrato, finIgnorarExtrato, finPagarConta, finDetalhe, finPainel, finRemoverCobranca, finRemoverConta, finRemoverManual, finSetAliquota, finSetCobranca, finSetPremissas, finNovaVenda, type ContaIn, type ExtratoIn, type VendaIn } from "./fin";
@@ -208,6 +209,7 @@ export function createHandler(svc: Services): (req: Request) => Promise<Response
       if (req.method === "GET" && url.pathname === "/api/financeiro/aquisicao") return out(200, aquisicaoPainel(brain));
       if (req.method === "GET" && url.pathname === "/api/financeiro") return out(200, finPainel(brain.db, brain.clock()));
       if (req.method === "GET" && url.pathname === "/api/financeiro/dre-oficial") return out(200, dreOficial(brain.db, brain.clock()));
+      if (req.method === "GET" && url.pathname === "/api/financeiro/margem-modo") return out(200, margemPorModo(brain.db, brain.clock()));
       if (req.method === "GET" && url.pathname === "/api/financeiro/relatorios") return out(200, listarRelatorios(brain.db));
       const relId = url.pathname.match(/^\/api\/financeiro\/relatorios\/(\d+)$/);
       if (req.method === "GET" && relId) { const r = lerRelatorio(brain.db, Number(relId[1])); if (!r) throw new BrainError("not_found", "Relatório não encontrado."); return out(200, r); }
@@ -416,6 +418,7 @@ export function createHandler(svc: Services): (req: Request) => Promise<Response
           if (!Number.isInteger(id) || id < 1) throw new BrainError("invalid", "Falta o id da conta.");
           return id;
         };
+        if (rota === "modo-config") { const r = salvarModoConfig(brain.db, body); brain.audit("voce", "fin_modo_config", `${r.clinicas.length} clinicas, ${r.custos.length} regras`); atualizarRelatorios(brain.db, agora); return out(200, margemPorModo(brain.db, agora)); }
         if (rota === "relatorios/gerar") { const r = gerarRelatorios(brain.db, agora, "manual", true); brain.audit("voce", "fin_relatorios_gerados", r.gerados.join(",")); return out(200, listarRelatorios(brain.db)); }
         if (rota === "relatorios/auto") { definirRelatoriosAuto(brain.db, body.ativo !== false); return out(200, listarRelatorios(brain.db)); }
         if (rota === "fiscal") { const mes = salvarFiscal(brain.db, agora, body as never); brain.audit("voce", "fin_fiscal_salvo", mes); atualizarRelatorios(brain.db, agora); return out(200, dreOficial(brain.db, agora)); }

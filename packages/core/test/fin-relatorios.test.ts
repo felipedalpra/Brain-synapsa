@@ -20,7 +20,7 @@ describe("Relatórios financeiros", () => {
     salvarFiscal(b.db, T, { mes: "2026-08", receita: 699, irpj: 27.09, csll: 16.25, cofins: 15.28, pis: 3.3, cpp: 31.26, iss: 15.17 });
     finAddExtrato(b.db, T, [{ data: "2026-08-02", descricao: "Pix recebido - Clinica", valor: 350 }, { data: "2026-08-24", descricao: "Pix recebido - Stripe(clientes)", valor: 83.5 }]);
     const a = gerarRelatorios(b.db, T, "automatico");
-    expect(a.gerados.sort()).toEqual(["balancete", "balanco", "conciliacao", "dre"]);
+    expect(a.gerados.sort()).toEqual(["balancete", "balanco", "conciliacao", "dre", "margem"]);
     expect(gerarRelatorios(b.db, T, "automatico").gerados).toEqual([]);
     salvarFiscal(b.db, T, { mes: "2026-09", receita: 398 });
     expect(gerarRelatorios(b.db, T, "automatico").gerados.length).toBeGreaterThan(0);
@@ -55,7 +55,7 @@ describe("Relatórios financeiros", () => {
     salvarFiscal(b.db, T, { mes: "2026-10", receita: 447 });
     definirRelatoriosAuto(b.db, false);
     expect(gerarRelatorios(b.db, T, "automatico").gerados).toEqual([]);
-    expect(gerarRelatorios(b.db, T, "manual", true).gerados.length).toBe(4);
+    expect(gerarRelatorios(b.db, T, "manual", true).gerados.length).toBe(5);
   });
 });
 

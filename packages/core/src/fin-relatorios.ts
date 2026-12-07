@@ -3,12 +3,13 @@
 import { brtDay } from "./brain";
 import { balancoOficial } from "./fin-balanco";
 import { dreOficial } from "./fin-dre-oficial";
+import { margemPorModo } from "./fin-modo";
 import { row, rows, run, type Db } from "./sql";
 
 const r2 = (n: number) => Math.round(n * 100) / 100 + 0;
-export const TIPOS = ["dre", "balanco", "balancete", "conciliacao"] as const;
+export const TIPOS = ["dre", "balanco", "balancete", "conciliacao", "margem"] as const;
 export type TipoRelatorio = (typeof TIPOS)[number];
-const TITULO: Record<TipoRelatorio, string> = { dre: "DRE contábil", balanco: "Balanço patrimonial", balancete: "Balancete de verificação", conciliacao: "Conciliação de receita (PGDAS-D × caixa)" };
+const TITULO: Record<TipoRelatorio, string> = { dre: "DRE contábil", balanco: "Balanço patrimonial", balancete: "Balancete de verificação", conciliacao: "Conciliação de receita (PGDAS-D × caixa)", margem: "Margem por modo (autônomo × clínica)" };
 const GUARDAR = 40; // versões por tipo
 const ALIQUOTA = 0.155;
 
@@ -80,6 +81,18 @@ function construir(db: Db, agora: number): Partial<Record<TipoRelatorio, Relator
   }
   const c = conciliacao(db, agora);
   if (c) out.conciliacao = c;
+  const mg = margemPorModo(db, agora);
+  if (!mg.vazio) {
+    const zero = mg.meses.map(() => 0);
+    out.margem = {
+      titulo: TITULO.margem, meses: mg.meses, notas: mg.notas,
+      linhas: [
+        ...mg.modos.flatMap((m) => [{ label: m.nome, tipo: "grupo" as const, valores: zero }, ...m.linhas]),
+        { label: "Total da empresa", tipo: "grupo" as const, valores: zero },
+        ...mg.total,
+      ],
+    };
+  }
   return out;
 }
 
@@ -137,7 +150,7 @@ export function relatorioTexto(db: Db, agora: number, tipo?: string, gerar = fal
   const l = listarRelatorios(db);
   if (!tipo) {
     const linhas = l.tipos.map((t) => `- ${t.tipo}: ${t.titulo}. ${t.versoes.length ? `${t.versoes.length} versão(ões), a última de ${quando(t.versoes[0]!.geradoEm)} (até ${t.versoes[0]!.ref}).` : "ainda sem versão."}`);
-    return `Relatórios financeiros (geração automática ${l.auto ? "ligada" : "desligada"}). Peça um por tipo: dre, balanco, balancete ou conciliacao.\n${linhas.join("\n")}`;
+    return `Relatórios financeiros (geração automática ${l.auto ? "ligada" : "desligada"}). Peça um por tipo: dre, balanco, balancete, conciliacao ou margem (margem e resultado por modo, autônomo × clínica).\n${linhas.join("\n")}`;
   }
   const t = l.tipos.find((x) => x.tipo === tipo);
   if (!t) return `Tipo desconhecido. Use: ${TIPOS.join(", ")}.`;
