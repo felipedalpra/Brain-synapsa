@@ -48,6 +48,7 @@ export * from "./instagram";
 export * from "./linkedin";
 export * from "./planejamento";
 export * from "./entregas";
+export * from "./reunioes";
 export * from "./midia";
 export * from "./midia-sync";
 

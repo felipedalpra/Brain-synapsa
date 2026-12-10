@@ -22,6 +22,7 @@ import { configurar as instinctConfigurar, painel as instinctPainel, mover as in
 import { descobrirPropriedades, gaPainel, propriedadesGa, sincronizarGa } from "./ga";
 import { criarLink, planAcao, planPainel } from "./planejamento";
 import { entAcao, entPainel } from "./entregas";
+import { reuniaoDetalhe, reunioesAcao, reunioesPainel } from "./reunioes";
 import { usuarioAtual, makeSession, sessionCookie } from "./auth";
 import { listarUsuarios, trocarSenha, usuarioAcao } from "./usuarios";
 import { PLANO_CSP, PLANO_HTML, marcarPeloLink, pdfSemana, pegarLink, vistaDoLink } from "./plano-link";
@@ -231,6 +232,8 @@ export function createHandler(svc: Services): (req: Request) => Promise<Response
       }
       if (req.method === "GET" && url.pathname === "/api/planejamento") return out(200, planPainel(brain, url.searchParams.get("semana") ?? undefined));
       if (req.method === "GET" && url.pathname === "/api/entregas") return out(200, entPainel(brain));
+      if (req.method === "GET" && url.pathname === "/api/reunioes") return out(200, reunioesPainel(brain, { tipo: url.searchParams.get("tipo") ?? undefined, busca: url.searchParams.get("busca") ?? undefined }));
+      if (req.method === "GET" && url.pathname === "/api/reunioes/ver") return out(200, reuniaoDetalhe(brain, url.searchParams.get("id") ?? ""));
       if (req.method === "GET" && url.pathname === "/api/instagram") return out(200, igPainel(brain, svc.env));
       if (req.method === "GET" && url.pathname === "/api/linkedin") return out(200, liPainel(brain, svc.env));
       if (req.method === "GET" && url.pathname === "/api/prospeccao") return out(200, prospeccaoPainel(brain, svc.env));
@@ -294,6 +297,7 @@ export function createHandler(svc: Services): (req: Request) => Promise<Response
       }
       if (url.pathname === "/api/planejamento") return out(200, planAcao(brain, body));
       if (url.pathname === "/api/entregas") return out(200, entAcao(brain, body));
+      if (url.pathname === "/api/reunioes") return out(200, reunioesAcao(brain, body));
       if (url.pathname === "/api/instagram/reel") {
         const r = receberReel(brain, body, url.origin);
         return out(200, { ...igPainel(brain, svc.env), id: r.id });
