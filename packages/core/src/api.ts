@@ -270,7 +270,7 @@ export function createHandler(svc: Services): (req: Request) => Promise<Response
         const r = await gravarVideo(brain, igVideo[1]!, req.body, Number(req.headers.get("content-length")));
         return out(200, { ...igPainel(brain, svc.env), message: `Vídeo enviado (${Math.round(r.bytes / 1048576)} MB).` });
       }
-      const body = await readJson(req, url.pathname === "/api/financeiro/importar" || url.pathname === "/api/financeiro/importar-extrato" ? 2_000_000 : 64_000);
+      const body = await readJson(req, url.pathname === "/api/financeiro/importar" || url.pathname === "/api/financeiro/importar-extrato" || url.pathname === "/api/reunioes" ? 2_000_000 : 64_000);
 
       const decide = url.pathname.match(/^\/api\/proposals\/([\w-]+)\/decide$/);
       if (decide) {
