@@ -105,6 +105,8 @@ export const api = {
   sair: () => fetch("/api/logout", { method: "POST" }).then(() => location.reload()),
   planejamento: (semana) => chamar(`/api/planejamento${semana ? `?semana=${semana}` : ""}`),
   planejamentoAcao: (corpo) => post("/api/planejamento", corpo),
+  entregas: () => chamar("/api/entregas"),
+  entregasAcao: (corpo) => post("/api/entregas", corpo),
   instagram: () => chamar("/api/instagram"),
   instagramAcao: (id, acao, corpo) => post(`/api/instagram/${encodeURIComponent(id)}/${acao}`, corpo ?? {}, 9e4),
   instagramAuto: (ligado) => post("/api/instagram/auto", { ligado }),

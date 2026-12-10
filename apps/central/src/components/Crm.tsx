@@ -1,6 +1,7 @@
 // @ts-nocheck
 // Gerado a partir do build de produção de 12/11/2026 (conversor mecânico). Nomes locais ainda minificados; ajuste ao mexer na tela.
 import { Planejamento } from "./Planejamento";
+import { Entregas } from "./Entregas";
 import * as React from "react";
 import { CalendarClock, CircleCheck, Clock, RefreshCw, TriangleAlert, Video } from "lucide-react";
 import { useBrain } from "../store";
@@ -641,11 +642,22 @@ export function Prospeccoes() {
         >
           Planejamento da semana
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={e === "entregas"}
+          className={e === "entregas" ? "on" : ""}
+          onClick={() => a("entregas")}
+        >
+          Entregas
+        </button>
       </div>
       {e === "painel" ? (
         <CrmPainel />
       ) : e === "planejamento" ? (
         <Planejamento />
+      ) : e === "entregas" ? (
+        <Entregas />
       ) : (
         <div className="page">
           <header className="page-head">

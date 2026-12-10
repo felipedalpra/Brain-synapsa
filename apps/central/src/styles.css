@@ -3564,3 +3564,4 @@ body.rec-mode .office-line > span:not(.chip-vitrine) {
 .mapa-leg li { display: flex; align-items: center; gap: 8px; }
 .mapa-leg i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 @media (max-width: 900px) { .mapa-corpo { grid-template-columns: minmax(0, 1fr); } .mapa-svg { height: 60vh; min-height: 360px; } .mapa-lado { max-height: none; min-height: 0; } }
+.pl-chip.perigo { background: rgba(240, 110, 110, 0.18); color: var(--crit); }

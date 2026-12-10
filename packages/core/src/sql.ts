@@ -247,6 +247,9 @@ create table if not exists usuarios (id text primary key, email text not null un
 create table if not exists plan_links (token text primary key, semana text not null, responsavel text not null default '', criado_em integer not null, revogado integer not null default 0);
 create index if not exists plan_links_semana on plan_links (semana);
 create table if not exists plan_marcas (item_id text primary key, quem text not null, em integer not null);
+create table if not exists ent_projetos (id text primary key, cliente text not null, nome text not null, status text not null default 'andamento', contrato_em text, inicio text, prazo_uteis integer, pausa_desde text, pausa_uteis integer not null default 0, mensal real, notas text not null default '', ordem integer not null default 0, criado_em integer not null, entregue_em text);
+create table if not exists ent_marcos (id text primary key, projeto_id text not null, titulo text not null, prazo text, status text not null default 'pendente', concluido_em text, valor real, valor_rotulo text not null default '', fonte text not null default '', ordem integer not null default 0);
+create index if not exists ent_marcos_proj on ent_marcos (projeto_id, ordem);
 create table if not exists prospect_runs (
   id integer primary key autoincrement,
   tipo text not null,
