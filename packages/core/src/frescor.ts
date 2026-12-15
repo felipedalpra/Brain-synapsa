@@ -23,18 +23,18 @@ export interface FonteFrescor {
 }
 
 export const FONTES: FonteFrescor[] = [
-  { id: "instinct", nome: "Instinct (planilha)", cada: 30, rodar: (b, e) => instinctSincronizar(b, e, fetch as typeof fetch) },
+  { id: "instinct", nome: "Instinct (planilha)", cada: 240, rodar: (b, e) => instinctSincronizar(b, e, fetch as typeof fetch) },
   {
     id: "meta",
     nome: "Meta Ads e Instagram",
-    cada: 60,
+    cada: 360,
     ativa: (e) => Boolean(e.META_SYSTEM_USER_TOKEN),
     rodar: async (b, e) => { await refreshDados(b, e); await sincronizarMidia(b, e, { dias: 14 }); b.setPolicy("midia_ultima_leitura", new Date(b.clock()).toISOString().slice(0, 10)); },
   },
-  { id: "crm", nome: "CRM", cada: 30, rodar: (b, e) => crmPainel(e as never, b.clock(), fetch as typeof fetch, { atualizar: true }) },
-  // Search Console e GA4 têm atraso de 1 a 2 dias na origem: a cada 6 horas basta.
-  { id: "gsc", nome: "Search Console", cada: 360, rodar: (b, e) => sincronizarGsc(b, e, fetch as typeof fetch, { forcar: true }) },
-  { id: "ga", nome: "Google Analytics", cada: 360, rodar: (b, e) => sincronizarGa(b, e, fetch as typeof fetch, { forcar: true }) },
+  { id: "crm", nome: "CRM", cada: 120, rodar: (b, e) => crmPainel(e as never, b.clock(), fetch as typeof fetch, { atualizar: true }) },
+  // Search Console e GA4 têm atraso de 1 a 2 dias na origem e a rotina diária já lê: uma vez por dia basta.
+  { id: "gsc", nome: "Search Console", cada: 1440, rodar: (b, e) => sincronizarGsc(b, e, fetch as typeof fetch, { forcar: true }) },
+  { id: "ga", nome: "Google Analytics", cada: 1440, rodar: (b, e) => sincronizarGa(b, e, fetch as typeof fetch, { forcar: true }) },
   // Semanais: as próprias funções ignoram se já rodaram na semana.
   { id: "mercado", nome: "Radar do mercado", cada: 720, rodar: (b) => sincronizarMercado(b) },
   { id: "pacientes", nome: "Buscas por terapia", cada: 720, rodar: (b) => sincronizarPacientes(b) },
