@@ -19,7 +19,7 @@ const hash = (s: string) => { let h = 5381; for (let i = 0; i < s.length; i++) h
 const dia = (iso: string) => (iso.length >= 10 ? iso.slice(0, 10) : iso);
 const br = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 
-export interface ItemReuniao { id: string; reuniaoId: string; tipo: string; texto: string; responsavel: string; status: string; destino: string }
+export interface ItemReuniao { id: string; reuniaoId: string; tipo: string; texto: string; responsavel: string; status: string; destino: string; /** Estágio legível: aguardando, descartado, no Mapa, ou o andamento da tarefa no Planejamento. */ etapa?: string }
 export interface Reuniao { id: string; titulo: string; em: string; duracaoMin: number; participantes: string[]; tipo: string; cliente: string; resumo: string; temTranscricao: boolean; url: string; itens: ItemReuniao[] }
 const item = (i: It): ItemReuniao => ({ id: i.id, reuniaoId: i.reuniao_id, tipo: i.tipo, texto: i.texto, responsavel: i.responsavel, status: i.status, destino: i.destino });
 const lista = (v: string): string[] => { try { const a = JSON.parse(v); return Array.isArray(a) ? a.map(String) : []; } catch { return []; } };
@@ -33,7 +33,14 @@ export function reunioesPainel(brain: Brain, f: { tipo?: string; busca?: string 
   const its = rows<It>(brain.db, "select * from reuniao_itens order by criado_em, id");
   const q = semAcento(texto(f.busca, 100));
   const filtradas = todas.filter((r) => (!f.tipo || r.tipo === f.tipo) && (!q || semAcento(`${r.titulo} ${r.cliente} ${r.participantes} ${r.resumo}`).includes(q)));
-  const reunioes = filtradas.slice(0, 200).map((r) => ({ ...montar(r, its), temTranscricao: tem.has(r.id) }));
+  const plano = new Map(rows<{ id: string; status: string }>(brain.db, "select id, status from plan_itens").map((p) => [p.id, p.status]));
+  const etapa = (i: ItemReuniao): ItemReuniao => {
+    if (i.status === "proposto") return { ...i, etapa: "aguardando" };
+    if (i.status === "descartado") return { ...i, etapa: "descartado" };
+    if (i.destino.startsWith("plan:")) { const st = plano.get(i.destino.slice(5)); return { ...i, etapa: st === "concluida" ? "concluída" : st === "andamento" ? "em andamento" : st ? "na fila" : "removida do Planejamento" }; }
+    return { ...i, etapa: i.destino.startsWith("mapa:") ? "no Mapa" : "aprovado" };
+  };
+  const reunioes = filtradas.slice(0, 200).map((r) => { const m = { ...montar(r, its), temTranscricao: tem.has(r.id) }; return { ...m, itens: m.itens.map(etapa) }; });
   const nome = new Map(todas.map((r) => [r.id, r]));
   const propostas = its.filter((i) => i.status === "proposto" && nome.has(i.reuniao_id)).map((i) => ({ ...item(i), reuniao: nome.get(i.reuniao_id)!.titulo, em: nome.get(i.reuniao_id)!.em })).sort((a, b) => b.em.localeCompare(a.em));
   const hoje = brtDay(brain.clock()), corte = new Date(Date.parse(`${hoje}T12:00:00Z`) - 6 * 864e5).toISOString().slice(0, 10);

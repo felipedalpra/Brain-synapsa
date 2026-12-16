@@ -4,6 +4,7 @@ import * as React from "react";
 import { api } from "../api";
 import { useBrain } from "../store";
 import { avisos } from "./Avisos";
+import { LinhaDoTempo, PorCliente } from "./ReunioesLinha";
 
 const dm = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 const TIPO_ITEM = { tarefa: "Tarefa", implementacao: "Implementação", ideia: "Ideia", estrategia: "Estratégia", decisao: "Decisão", duvida: "Dúvida em aberto" };
@@ -79,6 +80,7 @@ export function Reunioes() {
   const [erro, setErro] = React.useState(null);
   const [tipo, setTipo] = React.useState("");
   const [q, setQ] = React.useState("");
+  const [vista, setVista] = React.useState("linha");
   const carregar = React.useCallback(() => {
     if (!live) return;
     api.reunioes(tipo, q).then((x) => { setD(x); setErro(null); }).catch((e) => setErro(e instanceof Error ? e.message : "Erro ao carregar."));
@@ -106,7 +108,12 @@ export function Reunioes() {
             <div className="kpi"><span>Já aprovados</span><b>{r.aprovados}</b><small>viraram tarefa ou ponto do Mapa</small></div>
           </div>
         </section>
-        {d.propostas.length ? (
+        <section className="panel">
+          <div className="seo-chips" role="group" aria-label="Forma de ver as reuniões">
+            {[["linha", "Linha do tempo"], ["cliente", "Por cliente"], ["lista", "Lista"]].map(([k, n]) => <button key={k} type="button" className={vista === k ? "on" : ""} aria-pressed={vista === k} onClick={() => setVista(k)}>{n}</button>)}
+          </div>
+        </section>
+        {vista === "lista" && d.propostas.length ? (
           <section className="panel">
             <h2>Para aprovar</h2>
             <p className="muted">Clique no texto para editar antes de aprovar. Nada sai daqui sem o seu aprovar.</p>
@@ -122,7 +129,7 @@ export function Reunioes() {
             <input className="pl-input" style={{ flex: "0 1 260px" }} placeholder="Buscar por assunto ou pessoa" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar reuniões" />
           </div>
         </section>
-        {d.reunioes.length ? d.reunioes.map((x) => <Cartao key={x.id} r={x} agir={agir} />) : <p className="empty">{r.reunioes ? "Nenhuma reunião com esse filtro." : "Ainda não há reuniões. Elas chegam quando eu leio o Tactiq e envio para cá."}</p>}
+        {d.reunioes.length && vista === "linha" ? <LinhaDoTempo reunioes={d.reunioes} agir={agir} /> : d.reunioes.length && vista === "cliente" ? <PorCliente reunioes={d.reunioes} agir={agir} /> : d.reunioes.length ? d.reunioes.map((x) => <Cartao key={x.id} r={x} agir={agir} />) : <p className="empty">{r.reunioes ? "Nenhuma reunião com esse filtro." : "Ainda não há reuniões. Elas chegam quando eu leio o Tactiq e envio para cá."}</p>}
       </div>
     </div>
   );

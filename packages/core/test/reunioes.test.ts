@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Brain } from "../src/brain";
 import { openDb } from "../src/node-db";
 import { seedKnownFacts } from "../src/seed";
-import { planPainel } from "../src/planejamento";
+import { planAcao, planPainel } from "../src/planejamento";
 import { mapaLer, mapaPainel } from "../src/mapa";
 import { reuniaoDetalhe, reunioesAcao, reunioesIngerir, reunioesPainel, reunioesResumo, verReunioes } from "../src/reunioes";
 
@@ -21,6 +21,20 @@ describe("reuniões", () => {
     expect(reunioesIngerir(b, { reunioes: [{ ...kick, resumo: "Resumo novo" }] })).toEqual({ novas: 0, atualizadas: 1, itensNovos: 0 });
     expect(reunioesPainel(b).resumo.paraAprovar).toBe(2);
     expect(reuniaoDetalhe(b, "DXoe").resumo).toBe("Resumo novo");
+  });
+  it("cada item mostra a etapa: aguardando, na fila ou concluída no Planejamento, no Mapa e descartado", () => {
+    const b = mk(); mapaPainel(b);
+    reunioesIngerir(b, { reunioes: [kick] });
+    const ps = reunioesPainel(b).propostas, tarefa = ps.find((x) => x.tipo === "tarefa")!, decisao = ps.find((x) => x.tipo === "decisao")!, ideia = ps.find((x) => x.tipo === "ideia")!;
+    const etapas = () => Object.fromEntries(reunioesPainel(b).reunioes[0]!.itens.map((i) => [i.tipo, i.etapa]));
+    expect(etapas()).toEqual({ tarefa: "aguardando", decisao: "aguardando", ideia: "aguardando" });
+    reunioesAcao(b, { acao: "item_status", id: tarefa.id, status: "aprovado" });
+    reunioesAcao(b, { acao: "item_status", id: decisao.id, status: "aprovado" });
+    reunioesAcao(b, { acao: "item_status", id: ideia.id, status: "descartado" });
+    expect(etapas()).toEqual({ tarefa: "na fila", decisao: "no Mapa", ideia: "descartado" });
+    const t = planPainel(b).tarefas.find((x) => x.titulo.startsWith("Preparar lista"))!;
+    planAcao(b, { acao: "status", id: t.id, status: "concluida" });
+    expect(etapas().tarefa).toBe("concluída");
   });
   it("aprovar tarefa cria no Planejamento; decisão entra na nota do cliente no Mapa", () => {
     const b = mk(); mapaPainel(b);
