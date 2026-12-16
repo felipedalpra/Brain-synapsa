@@ -3564,3 +3564,28 @@ body.rec-mode .office-line > span:not(.chip-vitrine) {
 .mapa-leg li { display: flex; align-items: center; gap: 8px; }
 .mapa-leg i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 @media (max-width: 900px) { .mapa-corpo { grid-template-columns: minmax(0, 1fr); } .mapa-svg { height: 60vh; min-height: 360px; } .mapa-lado { max-height: none; min-height: 0; } }
+.pl-chip.perigo { background: rgba(240, 110, 110, 0.18); color: var(--crit); }
+
+/* Reuniões: linha do tempo e visão por cliente */
+.lt-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.lt-dia { margin: 22px 0 8px; font-size: 13px; letter-spacing: 0.02em; color: var(--muted); }
+.lt-trilho { position: relative; padding-left: 26px; }
+.lt-trilho::before { content: ""; position: absolute; left: 8px; top: 6px; bottom: 6px; width: 2px; background: var(--line-strong); border-radius: 2px; }
+.lt-card { position: relative; margin-bottom: 14px; }
+.lt-card::before { content: ""; position: absolute; left: -24px; top: 20px; width: 12px; height: 12px; border-radius: 50%; background: var(--cor, var(--muted)); box-shadow: 0 0 0 4px var(--bg); }
+.lt-sub { margin: 14px 0 6px; font-size: 13px; color: var(--muted); }
+.lt-resumo p { margin: 0 0 8px; line-height: 1.55; }
+.lt-barra { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: rgba(138, 156, 214, 0.14); margin-top: 8px; }
+.lt-barra i { display: block; height: 100%; }
+.lt-itens { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.lt-item { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.lt-item .lt-acoes { display: flex; gap: 6px; }
+.lt-item.desc { opacity: 0.55; }
+.pl-chip.etapa-aguardando { background: rgba(240, 184, 110, 0.18); color: var(--warn); }
+.pl-chip.etapa-andamento { background: rgba(110, 160, 240, 0.2); color: #8db4ff; }
+.pl-chip.etapa-ok { background: rgba(95, 211, 176, 0.18); color: var(--ok); }
+.pl-chip.etapa-cinza { background: rgba(138, 156, 214, 0.1); color: var(--muted); }
+.lt-cli { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.lt-mini { display: grid; grid-template-columns: 90px 1fr; gap: 6px 12px; margin: 10px 0; font-size: 13px; }
+.lt-mini span:nth-child(odd) { color: var(--muted); }
+@media (max-width: 640px) { .lt-item { grid-template-columns: 1fr; } .lt-mini { grid-template-columns: 1fr; } }

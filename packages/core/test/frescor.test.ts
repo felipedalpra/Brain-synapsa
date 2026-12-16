@@ -13,10 +13,10 @@ describe("frescor", () => {
     expect(ini.fontes.map((f) => f.id)).not.toContain("meta"); // sem token da Meta, a fonte fica de fora
     for (const f of FONTES) brain.setPolicy(`fresco_${f.id}`, { ok: agora, tentou: agora });
     expect(estadoFrescor(brain, env).haAtraso).toBe(false);
-    agora += 31 * 60_000; // Instinct e CRM vencem em 30 min
+    agora += 121 * 60_000; // o CRM vence em 120 min; Instinct (4 h) ainda não
     const dep = estadoFrescor(brain, env);
     expect(dep.haAtraso).toBe(true);
-    expect(dep.fontes.filter((f) => f.atrasada).map((f) => f.id).sort()).toEqual(["crm", "instinct"]);
+    expect(dep.fontes.filter((f) => f.atrasada).map((f) => f.id).sort()).toEqual(["crm"]);
   });
   it("depois de erro, tenta de novo em 10 min e mostra o erro", () => {
     let agora = Date.UTC(2026, 10, 27, 13);

@@ -5,6 +5,7 @@ import { row, rows } from "./sql";
 import { gscPainel } from "./gsc";
 import { gaPainel } from "./ga";
 import { planAcao, planPainel } from "./planejamento";
+import { entPainel } from "./entregas";
 
 type Env = Record<string, string | undefined>;
 const dia = (ms: number | null | undefined) => (ms ? new Date(ms - 3 * 3_600_000).toISOString().slice(0, 10) : null);
@@ -47,6 +48,14 @@ export function verPlanejamento(brain: Brain, semana?: string) {
   const p = planPainel(brain, semana);
   const it = (x: any) => ({ id: x.id, titulo: x.titulo, tipo: x.tipo, dia: x.dia, formato: x.formato || undefined, responsavel: x.responsavel || "sem responsável", status: x.status, subtarefas: (x.subtarefas ?? []).map((s: any) => ({ titulo: s.titulo, status: s.status })) });
   return { semana: p.semana, resumo: p.resumo, posts: p.posts.map(it), tarefas: p.tarefas.map(it), historico_taxas: p.historico.slice(0, 8), pendentes_da_semana_anterior: p.pendentesAnterior };
+}
+
+export function verEntregas(brain: Brain) {
+  const p = entPainel(brain);
+  return {
+    hoje: p.hoje, resumo: p.resumo,
+    projetos: p.projetos.map((x) => ({ cliente: x.cliente, projeto: x.nome, situacao: x.situacao, estagio: x.estagio, marcos: `${x.progresso.feitos}/${x.progresso.total}`, prazo_final: x.limite, dias_uteis_restantes: x.diasRestantes, relogio_pausado: !!x.pausadoDesde, a_receber: x.aReceber, proximos_marcos: x.marcos.filter((m) => m.status !== "concluido").slice(0, 4).map((m) => ({ titulo: m.titulo, prazo: m.prazo, valor: m.valor })) })),
+  };
 }
 
 export function verProspeccao(brain: Brain) {

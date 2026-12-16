@@ -21,6 +21,8 @@ import { aquisicaoPainel, definirChurnIgnorar, definirInicioBase, removerCampanh
 import { configurar as instinctConfigurar, painel as instinctPainel, mover as instinctMover, preparar as instinctPreparar, sincronizar as instinctSincronizar } from "./instinct";
 import { descobrirPropriedades, gaPainel, propriedadesGa, sincronizarGa } from "./ga";
 import { criarLink, planAcao, planPainel } from "./planejamento";
+import { entAcao, entPainel } from "./entregas";
+import { reuniaoDetalhe, reunioesAcao, reunioesPainel } from "./reunioes";
 import { usuarioAtual, makeSession, sessionCookie } from "./auth";
 import { listarUsuarios, trocarSenha, usuarioAcao } from "./usuarios";
 import { PLANO_CSP, PLANO_HTML, marcarPeloLink, pdfSemana, pegarLink, vistaDoLink } from "./plano-link";
@@ -229,6 +231,9 @@ export function createHandler(svc: Services): (req: Request) => Promise<Response
         return new Response(pdfSemana(brain, sm, rp, `${url.origin}/t/${tk}`), { status: 200, headers: { ...cors, "content-type": "application/pdf", "content-disposition": `attachment; filename="tarefas-${sm}.pdf"`, "cache-control": "no-store" } });
       }
       if (req.method === "GET" && url.pathname === "/api/planejamento") return out(200, planPainel(brain, url.searchParams.get("semana") ?? undefined));
+      if (req.method === "GET" && url.pathname === "/api/entregas") return out(200, entPainel(brain));
+      if (req.method === "GET" && url.pathname === "/api/reunioes") return out(200, reunioesPainel(brain, { tipo: url.searchParams.get("tipo") ?? undefined, busca: url.searchParams.get("busca") ?? undefined }));
+      if (req.method === "GET" && url.pathname === "/api/reunioes/ver") return out(200, reuniaoDetalhe(brain, url.searchParams.get("id") ?? ""));
       if (req.method === "GET" && url.pathname === "/api/instagram") return out(200, igPainel(brain, svc.env));
       if (req.method === "GET" && url.pathname === "/api/linkedin") return out(200, liPainel(brain, svc.env));
       if (req.method === "GET" && url.pathname === "/api/prospeccao") return out(200, prospeccaoPainel(brain, svc.env));
@@ -265,7 +270,7 @@ export function createHandler(svc: Services): (req: Request) => Promise<Response
         const r = await gravarVideo(brain, igVideo[1]!, req.body, Number(req.headers.get("content-length")));
         return out(200, { ...igPainel(brain, svc.env), message: `Vídeo enviado (${Math.round(r.bytes / 1048576)} MB).` });
       }
-      const body = await readJson(req, url.pathname === "/api/financeiro/importar" || url.pathname === "/api/financeiro/importar-extrato" ? 2_000_000 : 64_000);
+      const body = await readJson(req, url.pathname === "/api/financeiro/importar" || url.pathname === "/api/financeiro/importar-extrato" || url.pathname === "/api/reunioes" ? 2_000_000 : 64_000);
 
       const decide = url.pathname.match(/^\/api\/proposals\/([\w-]+)\/decide$/);
       if (decide) {
@@ -291,6 +296,8 @@ export function createHandler(svc: Services): (req: Request) => Promise<Response
         return out(200, { message, snapshot: snapshot() });
       }
       if (url.pathname === "/api/planejamento") return out(200, planAcao(brain, body));
+      if (url.pathname === "/api/entregas") return out(200, entAcao(brain, body));
+      if (url.pathname === "/api/reunioes") return out(200, reunioesAcao(brain, body));
       if (url.pathname === "/api/instagram/reel") {
         const r = receberReel(brain, body, url.origin);
         return out(200, { ...igPainel(brain, svc.env), id: r.id });

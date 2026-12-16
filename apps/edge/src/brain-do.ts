@@ -106,7 +106,10 @@ export class BrainDO extends DurableObject<Env> {
     const busy = this.brain.db.prepare("select count(*) as n from agent_runs where status in ('queued','running')").get() as { n: number };
     const rod = this.brain.db.prepare("select count(*) as n from prospect_runs where status = 'rodando'").get() as { n: number };
     if (busy.n > 0 || rod.n > 0) {
-      await this.daily();
+      // Só recupera e avança a fila. A rotina diária (sincronizações, publicação, relatórios) roda pelo cron, não a cada alarme.
+      this.runner.recover();
+      this.runner.tick();
+      await this.runner.idle();
       if (busy.n > 0) await this.arm(60_000);
       // Rodadas do Apify em andamento: confere e processa o que terminou.
       if (rod.n > 0) {
@@ -118,6 +121,6 @@ export class BrainDO extends DurableObject<Env> {
     if (await retomarReels(this.brain, env).catch(() => false)) await this.arm(30_000);
     // Atualização das fontes (uma por alarme, para respeitar o limite de chamadas externas) e próximo alarme.
     const d = await atualizarDados(this.brain, busy.n > 0 || rod.n > 0 ? {} : env).catch(() => ({ rodou: null, proxima: 60_000 }));
-    await this.arm(d.rodou ? 3_000 : Math.min(d.proxima, 15 * 60_000));
+    await this.arm(d.rodou ? 3_000 : Math.min(d.proxima, 120 * 60_000));
   }
 }
