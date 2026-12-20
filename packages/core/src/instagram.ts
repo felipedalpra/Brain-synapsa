@@ -41,6 +41,15 @@ export function revisarTexto(texto: string): string | null {
 
 const MATURIDADES = new Set(["existe", "piloto", "plano", "educativo"]);
 
+/** Horário padrão de publicação: 13h de Brasília (16h UTC; o Brasil não tem horário de verão). */
+export const HORA_PADRAO_UTC = 16;
+/** Próximo 13h de Brasília depois de `agora`: é o horário usado quando quem envia o post não manda `agendar_para`. */
+export function proximoHorarioPadrao(agora: number): number {
+  const d = new Date(agora);
+  const hoje = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), HORA_PADRAO_UTC);
+  return hoje > agora ? hoje : hoje + 86_400_000;
+}
+
 export function receberPost(brain: Brain, body: Record<string, unknown>, origem: string): { id: string; status: IgStatus; agendadoPara: number } {
   const s = (k: string, max: number) => String(body[k] ?? "").trim().slice(0, max);
   const legenda = s("legenda", 2200), tema = s("tema", 160), pilar = s("pilar", 100), textos = s("textos", 6000), creditos = s("creditos", 600), chave = s("chave", 120);
@@ -61,7 +70,7 @@ export function receberPost(brain: Brain, body: Record<string, unknown>, origem:
   }
   const agora = brain.clock();
   const ag = Date.parse(String(body.agendar_para ?? ""));
-  const agendado = Number.isFinite(ag) && ag > agora ? ag : agora;
+  const agendado = Number.isFinite(ag) && ag > agora ? ag : proximoHorarioPadrao(agora);
   const id = crypto.randomUUID();
   brain.db.transaction(() => {
     run(brain.db, "insert into ig_posts (id, chave, status, tema, pilar, maturidade, legenda, textos, creditos, agendado_para, criado_em) values (?, ?, 'pendente', ?, ?, ?, ?, ?, ?, ?, ?)", id, chave || null, tema, pilar, maturidade, legenda, textos, creditos, agendado, agora);
@@ -94,7 +103,7 @@ export function receberReel(brain: Brain, body: Record<string, unknown>, origem?
   if (motivo) throw new BrainError("invalid", `A conformidade barrou esse reel: ${motivo}. Reescreva e mande de novo.`);
   const agora = brain.clock();
   const ag = Date.parse(String(body.agendar_para ?? ""));
-  const agendado = Number.isFinite(ag) && ag > agora ? ag : agora;
+  const agendado = Number.isFinite(ag) && ag > agora ? ag : proximoHorarioPadrao(agora);
   const id = crypto.randomUUID();
   if (origem?.startsWith("https://")) brain.setPolicy("ig_origem", origem);
   brain.db.transaction(() => {

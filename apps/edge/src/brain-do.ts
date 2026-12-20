@@ -62,8 +62,7 @@ export class BrainDO extends DurableObject<Env> {
     const rec = this.runner.recover();
     try { gerarRascunhos(this.brain); } catch { /* follow-ups vencidos viram rascunho; erro aqui não pode parar a rotina */ }
     try { gerarAutonomos(this.brain); } catch { /* autônomos: follow-ups vencidos viram rascunho */ }
-    // Instagram primeiro: o Workers limita as chamadas externas por execução, e as sincronizações abaixo gastam esse orçamento antes da publicação.
-    try { await publicarDevidos(this.brain, strings(this.env as Record<string, unknown>)); } catch { /* o erro fica no próprio post, na Central */ }
+    // A publicação do Instagram não roda aqui: tem cron próprio às 13h de Brasília (publicar()).
     try { limparVideos(this.brain); } catch { /* arquivo de reel já publicado ou rejeitado: a limpeza tenta de novo amanhã */ }
     // Search Console: uma vez por dia (o próprio sincronizarGsc ignora se já rodou hoje); erro aqui não para a rotina.
     try { await sincronizarGsc(this.brain, strings(this.env as Record<string, unknown>)); } catch { /* aparece como último erro no painel de SEO */ }
@@ -86,6 +85,12 @@ export class BrainDO extends DurableObject<Env> {
   }
 
   /** Segunda, 14h (Brasília), em execução própria (o Workers limita as chamadas externas por execução): tendências de busca por terapia e relatório semanal por e-mail. */
+  /** Todo dia às 13h (Brasília): publica o post do Instagram aprovado e com horário vencido (e aprova sozinho, se o automático estiver ligado). */
+  async publicar(): Promise<string | null> {
+    if (this.brain.killed()) return null;
+    try { return await publicarDevidos(this.brain, strings(this.env as Record<string, unknown>)); } catch (e) { return e instanceof Error ? e.message : String(e); }
+  }
+
   async semanal(): Promise<string> {
     const env = strings(this.env as Record<string, unknown>);
     try { await sincronizarPacientes(this.brain); } catch { /* o relatório sai mesmo sem as tendências */ }
