@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Brain } from "../src/brain";
 import { openDb } from "../src/node-db";
 import { seedKnownFacts } from "../src/seed";
-import { decidirPost, gravarVideo, igContexto, igPainel, limparVideos, publicarDevidos, publicarPost, receberPost, receberReel, servirMidia, servirVideo, tokenValido } from "../src/instagram";
+import { decidirPost, gravarVideo, igContexto, igPainel, limparVideos, publicarDevidos, publicarPost, proximoHorarioPadrao, receberPost, receberReel, servirMidia, servirVideo, tokenValido } from "../src/instagram";
 
 const T0 = Date.parse("2026-11-14T15:00:00Z");
 const mk = () => { let t = T0; const b = new Brain(openDb(":memory:"), () => t); seedKnownFacts(b); return Object.assign(b, { avancar: (ms: number) => { t += ms; } }); };
@@ -85,6 +85,17 @@ describe("instagram", () => {
     expect(await publicarDevidos(b, ENV, m.f)).toMatch(/Publicado/);
     expect(await publicarDevidos(b, ENV, m.f)).toBeNull(); // 1 por dia
     expect(igPainel(b, ENV).posts.filter((p) => p.status === "publicado")).toHaveLength(1);
+  });
+  it("horário padrão: sem agendar_para, o post fica para as 13h de Brasília (16h UTC)", () => {
+    const b = mk(); // 12h em Brasília
+    expect(receberPost(b, post({ chave: "h1" }), "https://brain.dev").agendadoPara).toBe(Date.parse("2026-11-14T16:00:00Z"));
+    b.avancar(2 * 3_600_000); // 14h em Brasília: o de hoje já passou, vai para amanhã
+    expect(receberPost(b, post({ chave: "h2" }), "https://brain.dev").agendadoPara).toBe(Date.parse("2026-11-15T16:00:00Z"));
+    expect(proximoHorarioPadrao(Date.parse("2026-11-14T16:00:00Z"))).toBe(Date.parse("2026-11-15T16:00:00Z")); // às 13h em ponto, já é o próximo
+    const fixo = Date.parse("2026-11-20T10:00:00Z");
+    expect(receberPost(b, post({ chave: "h3", agendar_para: new Date(fixo).toISOString() }), "https://brain.dev").agendadoPara).toBe(fixo); // horário explícito vale
+    const { id } = receberReel(b, { tema: "Reel", legenda: "x" });
+    expect(igPainel(b, ENV).posts.find((p) => p.id === id)!.agendadoPara).toBe(Date.parse("2026-11-15T16:00:00Z"));
   });
   it("rejeitar tira as imagens do ar e o botão de emergência bloqueia tudo", async () => {
     const b = mk();
