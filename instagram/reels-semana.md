@@ -7,14 +7,37 @@ Use as mesmas variáveis do post do dia: `BRAIN_URL` e `IG_TOKEN` (o token só l
 ## Passo a passo
 
 1. Leia o contexto: `curl -s -H "authorization: Bearer $IG_TOKEN" "$BRAIN_URL/api/reels/contexto"`.
-   Campos: `semana` (segunda-feira alvo), `jaTemNaSemana` (se já houver reels, pare e avise), `quantidadeSugerida`, `categoriasNasUltimas4Semanas`, `reelsJaFeitosOuPlanejados` (TODOS os reels de sempre), `temasDeCarrosselRecentes`, `tarefasDaSemana`.
+   Campos: `semana` (segunda-feira alvo), `jaTemNaSemana` (se já houver reels, pare e avise), `quantidadeSugerida`, `categoriasNasUltimas4Semanas`, `publicoNasUltimas4Semanas` (quantos reels B2B e B2C), `reelsJaFeitosOuPlanejados` (TODOS os reels de sempre, cada um com `publico`), `temasDeCarrosselRecentes`, `tarefasDaSemana`.
 2. Escolha de 3 a 5 reels (use `quantidadeSugerida`; na dúvida 5), um por dia a partir de segunda (dia 0 = segunda ... 4 = sexta). NUNCA repita nem reformule um título de `reelsJaFeitosOuPlanejados`; evite os temas de `temasDeCarrosselRecentes`. O Brain confere e recusa título parecido.
-3. Cada reel tem UMA categoria: educação, bastidores, história ou conversão. Equilibre a semana pela categoria com menos reels nas últimas 4 semanas. Toda semana: pelo menos 1 educação e 1 conversão; bastidores ou história nos demais. Nunca duas categorias iguais em dias seguidos.
+3. Cada reel tem UM público (B2B ou B2C, veja "Dois públicos" abaixo) e UMA categoria: educação, bastidores, história ou conversão. Equilibre a semana pela categoria com menos reels nas últimas 4 semanas. Toda semana: pelo menos 1 educação e 1 conversão; bastidores ou história nos demais. Nunca duas categorias iguais em dias seguidos.
 4. Pesquise na web quando usar dado, número ou regra (cite quem publicou e o ano no roteiro). Sem fonte confiável, não use número. Conta de exemplo leva "exemplo fictício".
 5. Entregue num único POST: `curl -s -X POST -H "authorization: Bearer $IG_TOKEN" -H "content-type: application/json" --data @reels.json "$BRAIN_URL/api/reels/entrega"` com `{"semana":"<semana do contexto>","reels":[{"dia":0,"titulo":"...","categoria":"educação","responsavel":"Felipe Dalpra","roteiro":"..."}]}`. Monte o JSON com python (`json.dump(..., ensure_ascii=False)`). Se a resposta trouxer `rejeitados`, reescreva só esses (outro título/ângulo, ou sem o trecho apontado) e reenvie, no máximo 2 vezes.
-6. No resumo final: a semana, os títulos por dia com a categoria e se algum foi rejeitado.
+6. No resumo final: a semana, os títulos por dia com o público e a categoria, e se algum foi rejeitado.
+
+## Dois públicos (alternar sempre)
+
+O feed fala com dois públicos, e a semana tem que alternar entre eles:
+- **B2B**: psicólogos e clínicas de psicologia. É o que os reels faziam até aqui.
+- **B2C**: a pessoa que está procurando terapia. O objetivo é ela ver o vídeo, se interessar, conhecer a plataforma e ver os psicólogos que atendem no diretório (synapsa.chat/psicologos), para gerar pacientes para quem está na Synapsa.
+
+Regras:
+1. Os dias alternam o público: nunca dois dias seguidos do mesmo público. Em semana normal, 3 de um e 2 do outro; comece pelo público que está atrás em `publicoNasUltimas4Semanas` (quem tem menos reels nas últimas 4 semanas).
+2. Marque o público na primeira linha do roteiro (`Público: B2B` ou `Público: B2C`). O Brain lê dali. Sem a marca, o reel conta como B2B.
+3. Foco do Felipe, enquanto ele não disser o contrário: B2C deve ser a maioria da semana (3 ou 4 dos 5) e o B2B o restante. Se `publicoNasUltimas4Semanas` mostrar B2B muito à frente, B2C ocupa 4 dos 5.
+
+### Direção dos reels B2C (o paciente)
+
+Aqui o vídeo precisa ser interessante para quem NÃO é da área: que dê vontade de ver até o fim, comentar, salvar e mandar para alguém. Pode ser viral, leve e humano, sem ficar chato nem didático.
+- Gancho em 2 segundos: uma cena ou uma frase em que a pessoa se reconhece ("POV: você marcou a primeira sessão e travou", "Frases que a gente diz antes de procurar terapia"). Nada de aula.
+- Temas que funcionam: dúvidas de quem nunca fez terapia (como é a primeira sessão, online ou presencial, quanto tempo dura, o que dizer), mitos, como escolher psicólogo, frases e situações reconhecíveis, comparações curtas.
+- Todo B2C leva uma ponte para o produto: mostrar em tela o diretório de psicólogos (perfil com abordagem, formato online ou presencial, horários e artigos) e fechar com "link na bio" (com `utm_campaign=reel_<tema>`). Só mostre o que existe hoje no perfil público.
+- Formatos que ajudam a viralizar: cena POV, mito x realidade, perguntas curtas para a pessoa se responder, texto no ritmo da música, demo curta do diretório. Texto na tela grande e poucas palavras.
+- Tom: acolhedor e direto, de gente para gente. Nunca prometa resultado clínico, cura ou "melhora"; nunca sugira diagnóstico nem trate sofrimento como espetáculo; sem urgência ("procure agora") e sem rosto de paciente real. Quem aparece é o Felipe, mãos, objetos ou cenas sem identificar ninguém.
+- Não use o ângulo de abandono de tratamento ou adesão. O diretório ajuda a pessoa a encontrar psicólogo; não prometa que ela vai conseguir paciente nem que o psicólogo vai atender.
 
 ## Direção criativa (leia antes de escrever qualquer reel)
+
+(A direção abaixo vale para os reels B2B; para os B2C, use a seção anterior.)
 
 O alvo é o nível dos melhores perfis de software para psicólogos no Brasil: vídeo que mostra uma cena ou a plataforma em uso, na linguagem de quem atende, e não aula falada para a câmera. Referências de estilo (nunca cite o nome de nenhuma): demonstrações curtas de uma tarefa do consultório sendo resolvida na tela ("sessão vira prontuário sem digitar", cadastrar paciente, migrar dados, sigilo), vídeos de psicólogos contando a própria rotina e conversas curtas com colegas.
 
@@ -40,7 +63,7 @@ Regras de escrita:
 ## Formato do roteiro (campo `roteiro`, texto simples com quebras de linha, até 2.000 caracteres)
 
 ```
-Categoria: <categoria> · Formato: <demo em tela | cena POV | antes e depois | pergunta para colega | fundador> · Pilar: <pilar> · Duração: <20 a 45 s>
+Categoria: <categoria> · Público: <B2B | B2C> · Formato: <demo em tela | cena POV | antes e depois | pergunta para colega | fundador> · Pilar: <pilar> · Duração: <20 a 45 s>
 
 CENA 1 (0 a 3 s): <o que aparece> | Fala: "<...>" ou "sem fala" | Texto na tela: "<...>"
 CENA 2 (...): ...
@@ -55,7 +78,7 @@ LEGENDA SUGERIDA
 <50 a 90 palavras, primeira linha forte, termina com pergunta, 4 a 6 hashtags>
 ```
 
-A primeira linha do roteiro SEMPRE começa com `Categoria:` (o Brain lê a categoria dali).
+A primeira linha do roteiro SEMPRE começa com `Categoria:` e traz `Público:` (o Brain lê a categoria e o público dali).
 
 ## O que cada categoria é
 

@@ -23,13 +23,15 @@ export function parecidos(a: string, b: string): boolean {
   return comum / Math.min(x.size, y.size) >= 0.7;
 }
 
-interface Reel { semana: string; dia: number | null; titulo: string; categoria: string; status: string }
+interface Reel { semana: string; dia: number | null; titulo: string; categoria: string; publico: string; status: string }
 const categoriaDe = (notas: string) => /^Categoria:\s*([^\n·|]+)/i.exec(notas)?.[1]?.trim().toLowerCase() ?? "";
+/** Para quem o reel fala: B2B (psicólogos e clínicas) ou B2C (quem procura terapia). Sem a marca "Público:" na primeira linha, é B2B (todos os reels antigos eram). */
+export const publicoDe = (notas: string): "b2b" | "b2c" => (/^[^\n]*Público:\s*B2C/i.test(notas) ? "b2c" : "b2b");
 
 function historico(brain: Brain): Reel[] {
   return rows<{ semana: string; dia: number | null; titulo: string; notas: string; status: string }>(
     brain.db, "select semana, dia, titulo, notas, status from plan_itens where tipo = 'post' and pai is null and lower(formato) like 'reel%' order by semana desc, dia limit 400",
-  ).map((r) => ({ semana: r.semana, dia: r.dia, titulo: r.titulo, categoria: categoriaDe(r.notas), status: r.status }));
+  ).map((r) => ({ semana: r.semana, dia: r.dia, titulo: r.titulo, categoria: categoriaDe(r.notas), publico: publicoDe(r.notas), status: r.status }));
 }
 
 /** Semana que o domingo planeja: a segunda-feira seguinte. */
@@ -51,7 +53,8 @@ export function reelsContexto(brain: Brain, semanaPedida?: string) {
     quantidadeSugerida: ultimas.length ? Math.min(5, Math.max(3, Math.round(ultimas.reduce((a, b) => a + b, 0) / ultimas.length))) : 5,
     categorias: CATEGORIAS,
     categoriasNasUltimas4Semanas: Object.fromEntries(CATEGORIAS.map((c) => [c, recentes.filter((r) => r.categoria === c).length])),
-    reelsJaFeitosOuPlanejados: h.filter((r) => r.semana !== semana).map((r) => ({ semana: r.semana, titulo: r.titulo, categoria: r.categoria || undefined })),
+    publicoNasUltimas4Semanas: { b2b: recentes.filter((r) => r.publico === "b2b").length, b2c: recentes.filter((r) => r.publico === "b2c").length },
+    reelsJaFeitosOuPlanejados: h.filter((r) => r.semana !== semana).map((r) => ({ semana: r.semana, titulo: r.titulo, categoria: r.categoria || undefined, publico: r.publico })),
     temasDeCarrosselRecentes: carrosseis.map((c) => c.tema),
     tarefasDaSemana: tarefas,
   };
