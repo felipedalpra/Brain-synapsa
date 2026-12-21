@@ -18,6 +18,7 @@ import {
   Images,
   Megaphone,
   Network,
+  Target,
 } from "lucide-react";
 import { Q, Ze } from "./shared-inline";
 import { useBrain } from "./store";
@@ -28,6 +29,7 @@ import { Dashboard } from "./components/Dashboard";
 import { Midia } from "./components/Midia";
 import { Prospeccoes } from "./components/Crm";
 import { Financeiro } from "./components/Financeiro";
+import { Estrategia2027 } from "./components/Estrategia2027";
 import { Mapa } from "./components/Mapa";
 import { Seo } from "./components/Seo";
 import { Equipes } from "./components/Equipes";
@@ -69,6 +71,11 @@ export const Du = [
     id: "financeiro",
     label: "Financeiro",
     icon: Wallet,
+  },
+  {
+    id: "plano2027",
+    label: "2027",
+    icon: Target,
   },
   {
     id: "mapa",
@@ -114,7 +121,7 @@ export const Du = [
 // Abas agrupadas por função. Os ids das telas (e os links #financeiro, #instagram…) continuam os mesmos.
 export const GRUPOS = [
   { id: "g-comando", label: "Comando", icon: Radio, filhos: ["comando", "escritorio", "aprovacoes"] },
-  { id: "g-negocio", label: "Negócio", icon: LayoutDashboard, filhos: ["dashboard", "crm", "financeiro", "mapa"] },
+  { id: "g-negocio", label: "Negócio", icon: LayoutDashboard, filhos: ["dashboard", "crm", "financeiro", "plano2027", "mapa"] },
   { id: "g-marketing", label: "Marketing", icon: Images, filhos: ["seo", "midia", "instagram"] },
   { id: "g-ia", label: "Agentes de IA", icon: Bot, filhos: ["equipes", "agentes"] },
   { id: "g-config", label: "Integrações", icon: Plug, filhos: ["integracoes", "acesso"] },
@@ -268,6 +275,7 @@ export function App() {
         {o === "midia" ? <Midia /> : null}
         {o === "crm" ? <Prospeccoes /> : null}
         {o === "financeiro" ? <Financeiro /> : null}
+        {o === "plano2027" ? <Estrategia2027 /> : null}
         {o === "mapa" ? <Mapa /> : null}
         {o === "seo" ? <Seo /> : null}
         {o === "instagram" ? <Instagram /> : null}

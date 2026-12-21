@@ -11,6 +11,7 @@ import { finPainel } from "./fin";
 import { CRM_OPS, validarProposta } from "./crm-acao";
 import { crmPainel } from "./crm-painel";
 import { mapaAtualizar, mapaLer, mapaResumo } from "./mapa";
+import { estrategia27Resumo } from "./estrategia27";
 import { reunioesResumo, verReunioes } from "./reunioes";
 import { relatorioTexto } from "./fin-relatorios";
 import { planejar, verEntregas, verInstagram, verPlanejamento, verProspeccao, verSeo } from "./jarvis-dados";
@@ -129,7 +130,7 @@ export function llmChat(brain: Brain, integrations: () => Integration[], cfg: Ll
     try {
       const { text: out, cost } = await toolLoop(
         cfg,
-        { system: `${SYSTEM}${voz ? SYSTEM_VOZ : ""}\n\nAgora é ${new Date(brain.clock()).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "full", timeStyle: "short" })}. Agentes (id = nome): ${agentList()}.\n\nPontos do mapa da empresa (use ver_mapa para ler as notas): ${mapaResumo(brain)}.\n\nReuniões recentes (use ver_reunioes para o conteúdo): ${reunioesResumo(brain)}.`, messages: merged, tools: TOOLS, maxTokens: voz ? 500 : 1100, maxRounds: voz ? 6 : 8 },
+        { system: `${SYSTEM}${voz ? SYSTEM_VOZ : ""}\n\nAgora é ${new Date(brain.clock()).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "full", timeStyle: "short" })}. Agentes (id = nome): ${agentList()}.\n\nPontos do mapa da empresa (use ver_mapa para ler as notas): ${mapaResumo(brain)}.\n\n${estrategia27Resumo(brain.db, brain.clock())}\n\nReuniões recentes (use ver_reunioes para o conteúdo): ${reunioesResumo(brain)}.`, messages: merged, tools: TOOLS, maxTokens: voz ? 500 : 1100, maxRounds: voz ? 6 : 8 },
         async (name, input) => {
           switch (name) {
             case "consultar_dados":

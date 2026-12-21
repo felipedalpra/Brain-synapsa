@@ -49,7 +49,7 @@ export const PLANO27_PADRAO: Plano27 = {
   },
   pessoas: {
     socios: 4,
-    proLaboreTeto: [0, 0, 500, 500, 500, 500, 750, 750, 750, 1000, 1000, 1000],
+    proLaboreTeto: [0, 0, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500],
     proLaboreConfirmado: false,
     contratacoes: [
       { funcao: "Tecnologia", inicio: null, valor: 1200, encargosPct: 0 },
@@ -140,7 +140,7 @@ export function calcularPlano27(p: Plano27, cenario: Cenario, ano = 2027): Resul
     return { q, mrr: fim.mrr, receitaBruta: r2(f.reduce((s, x) => s + x.receitaBruta, 0)), autonomos: fim.autonomos, clinicas: fim.clinicas, colaboradores: fim.colaboradores };
   });
   const pendencias: string[] = [];
-  if (!p.pessoas.proLaboreConfirmado) pendencias.push("Pró-labore: os tetos da planilha entram como simulação até você confirmar valores e meses de início.");
+  if (!p.pessoas.proLaboreConfirmado) pendencias.push("Pró-labore: R$ 500 por sócio a partir de março (teto do plano estratégico) entra como simulação, condicionado ao caixa; falta confirmar e definir os degraus seguintes.");
   if (p.pessoas.contratacoes.every((c) => c.inicio === null)) pendencias.push("Contratações (Tecnologia, Growth, Customer Success): nenhuma tem mês de início, então o custo é zero.");
   if (!p.caixa.aporteConfirmado) pendencias.push(`Aporte de R$ ${p.caixa.aporte.toLocaleString("pt-BR")}: é proposta, não está contado no caixa até a data e o valor serem confirmados.`);
   pendencias.push("Alíquota de tributos (16%) e contabilidade (R$ 200) são referências a confirmar com o contador.");

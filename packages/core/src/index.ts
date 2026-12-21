@@ -20,6 +20,7 @@ export * from "./fin-balanco";
 export * from "./fin-teste";
 export * from "./fin-modo";
 export * from "./fin-plano27";
+export * from "./estrategia27";
 export * from "./fin-relatorios";
 export * from "./fin-import";
 export * from "./fin-proj";

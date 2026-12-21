@@ -32,6 +32,7 @@ import { receberWebhook } from "./webhook-resend";
 import { autoSet, rodarRotina, rotinaSet, avancar as prospAvancar, descartar as prospDescartar, enviarAoCrm, iniciarDescoberta, iniciarEnriquecimento, prospeccaoPainel } from "./prospeccao";
 import { sincronizarFaturasStripe } from "./fin-stripe";
 import { plano27Painel, plano27Salvar } from "./fin-plano27";
+import { estrategia27Painel, estrategia27Salvar } from "./estrategia27";
 import { dreOficial, removerFiscal, salvarFiscal } from "./fin-dre-oficial";
 import { balancoOficial, salvarBalancoConfig } from "./fin-balanco";
 import { definirTeste, nomesTeste } from "./fin-teste";
@@ -209,6 +210,7 @@ export function createHandler(svc: Services): (req: Request) => Promise<Response
       if (req.method === "GET" && url.pathname === "/api/midia-detalhe") return out(200, midiaDetalhe(brain, url.searchParams.get("tipo") ?? "", url.searchParams.get("metrica") ?? "", url.searchParams.get("de"), url.searchParams.get("ate")));
       if (req.method === "GET" && url.pathname === "/api/midia") return out(200, midiaPainel(brain, url.searchParams.get("de"), url.searchParams.get("ate")));
       if (req.method === "GET" && url.pathname === "/api/mapa") return out(200, mapaPainel(brain));
+      if (req.method === "GET" && url.pathname === "/api/estrategia-2027") return out(200, estrategia27Painel(brain.db, brain.clock()));
       if (req.method === "GET" && url.pathname === "/api/financeiro/aquisicao") return out(200, aquisicaoPainel(brain));
       if (req.method === "GET" && url.pathname === "/api/financeiro") return out(200, finPainel(brain.db, brain.clock()));
       if (req.method === "GET" && url.pathname === "/api/financeiro/dre-oficial") return out(200, dreOficial(brain.db, brain.clock()));
@@ -410,6 +412,7 @@ export function createHandler(svc: Services): (req: Request) => Promise<Response
         if (rota === "whatsapp") { marcarWhatsapp(brain, Number(body.id), Number(body.etapa), body.acao === "pular" ? "pular" : "enviado"); return out(200, { ok: true }); }
         if (rota === "descartar") { prospDescartar(brain, Number(body.id), body.descartar !== false); return out(200, { ok: true }); }
       }
+      if (req.method === "POST" && url.pathname === "/api/estrategia-2027") { const r = estrategia27Salvar(brain.db, brain.clock(), body); brain.audit("voce", "estrategia27_salva"); return out(200, r); }
       if (url.pathname.startsWith("/api/mapa/")) {
         const rota = url.pathname.slice("/api/mapa/".length);
         const idDe = () => { const id = Number(body.id); if (!Number.isInteger(id) || id < 1) throw new BrainError("invalid", "Falta o id."); return id; };
