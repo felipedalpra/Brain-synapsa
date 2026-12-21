@@ -14,6 +14,7 @@ import { FinDreOficial } from "./FinDreOficial";
 import { FinBalanco } from "./FinBalanco";
 import { FinRelatorios } from "./FinRelatorios";
 import { FinMargem } from "./FinMargem";
+import { FinPlano27 } from "./FinPlano27";
 import { FinLancar } from "./FinLancar";
 import { FinAquisicao } from "./FinAquisicao";
 import { useInspetor, NumClick, verAssinaturas } from "./Inspetor";
@@ -973,6 +974,7 @@ export function Financeiro() {
           ["fluxo", "Fluxo de caixa"],
           ["contas", "Contas"],
           ["projecao", "Proje\xE7\xE3o"],
+          ["plano27", "Planejamento 2027"],
           ["indicadores", "Indicadores"],
           ["aquisicao", "Aquisição"],
           ["cadastros", "Cadastros"],
@@ -1213,6 +1215,7 @@ export function Financeiro() {
           <LancamentoForm d={a} rodar={x} />
         </div>
       ) : null}
+      {u === "plano27" ? <FinPlano27 /> : null}
       {u === "projecao" ? <FinProjecao d={a} rodar={x} /> : null}
       {u === "aquisicao" ? <div className="dash-grid"><FinAquisicao /></div> : null}
       {u === "indicadores" ? <FinMrr d={a} /> : null}

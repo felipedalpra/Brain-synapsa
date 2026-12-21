@@ -31,6 +31,7 @@ import { decidirPost, editarLegenda, gravarVideo, igContexto, igPainel, publicar
 import { receberWebhook } from "./webhook-resend";
 import { autoSet, rodarRotina, rotinaSet, avancar as prospAvancar, descartar as prospDescartar, enviarAoCrm, iniciarDescoberta, iniciarEnriquecimento, prospeccaoPainel } from "./prospeccao";
 import { sincronizarFaturasStripe } from "./fin-stripe";
+import { plano27Painel, plano27Salvar } from "./fin-plano27";
 import { dreOficial, removerFiscal, salvarFiscal } from "./fin-dre-oficial";
 import { balancoOficial, salvarBalancoConfig } from "./fin-balanco";
 import { definirTeste, nomesTeste } from "./fin-teste";
@@ -211,6 +212,7 @@ export function createHandler(svc: Services): (req: Request) => Promise<Response
       if (req.method === "GET" && url.pathname === "/api/financeiro/aquisicao") return out(200, aquisicaoPainel(brain));
       if (req.method === "GET" && url.pathname === "/api/financeiro") return out(200, finPainel(brain.db, brain.clock()));
       if (req.method === "GET" && url.pathname === "/api/financeiro/dre-oficial") return out(200, dreOficial(brain.db, brain.clock()));
+      if (req.method === "GET" && url.pathname === "/api/financeiro/plano-2027") return out(200, plano27Painel(brain.db, url.searchParams.get("cenario")));
       if (req.method === "GET" && url.pathname === "/api/financeiro/margem-modo") return out(200, margemPorModo(brain.db, brain.clock()));
       if (req.method === "GET" && url.pathname === "/api/financeiro/relatorios") return out(200, listarRelatorios(brain.db));
       const relId = url.pathname.match(/^\/api\/financeiro\/relatorios\/(\d+)$/);
@@ -428,6 +430,7 @@ export function createHandler(svc: Services): (req: Request) => Promise<Response
         if (rota === "modo-config") { const r = salvarModoConfig(brain.db, body); brain.audit("voce", "fin_modo_config", `${r.clinicas.length} clinicas, ${r.custos.length} regras`); atualizarRelatorios(brain.db, agora); return out(200, margemPorModo(brain.db, agora)); }
         if (rota === "relatorios/gerar") { const r = gerarRelatorios(brain.db, agora, "manual", true); brain.audit("voce", "fin_relatorios_gerados", r.gerados.join(",")); return out(200, listarRelatorios(brain.db)); }
         if (rota === "relatorios/auto") { definirRelatoriosAuto(brain.db, body.ativo !== false); return out(200, listarRelatorios(brain.db)); }
+        if (rota === "plano-2027") { plano27Salvar(brain.db, body); brain.audit("voce", "fin_plano27_salvo", "plano 2027"); return out(200, plano27Painel(brain.db, null)); }
         if (rota === "fiscal") { const mes = salvarFiscal(brain.db, agora, body as never); brain.audit("voce", "fin_fiscal_salvo", mes); atualizarRelatorios(brain.db, agora); return out(200, dreOficial(brain.db, agora)); }
         if (rota === "teste-nomes") { const r = definirTeste(brain.db, body.nomes); brain.audit("voce", "fin_stripe_teste", r.nomes.join(", ").slice(0, 200)); return out(200, r); }
         if (rota === "balanco-config") { salvarBalancoConfig(brain.db, body as never); atualizarRelatorios(brain.db, agora); brain.audit("voce", "fin_balanco_config", JSON.stringify(body).slice(0, 200)); return out(200, balancoOficial(brain.db, agora)); }
