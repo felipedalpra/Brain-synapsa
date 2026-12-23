@@ -23,9 +23,15 @@ for (const k of ["tema", "pilar", "maturidade", "legenda", "chave"]) if (!post[k
 if (!post.creditos) { // junta os créditos das fotos baixadas por fotos.mjs
   try { const f = JSON.parse(fs.readFileSync(path.join(pasta, "fotos.json"), "utf8")); const usadas = new Set(post.slides.map((x) => x.foto).filter(Buffer ? Boolean : Boolean)); const c = [...new Set(f.filter((x) => usadas.has(x.arquivo)).map((x) => x.credito))]; if (c.length) post.creditos = `${c.join(", ")} / Pexels`; } catch { /* sem fotos */ }
 }
+let visual = null; // fotos usadas, capa, layout e cena: o Brain guarda para o gerador não repetir
+try {
+  const v = JSON.parse(fs.readFileSync(path.join(pasta, "visual.json"), "utf8"));
+  let ids = []; try { const f = JSON.parse(fs.readFileSync(path.join(pasta, "fotos.json"), "utf8")); ids = f.filter((x) => (v.arquivos ?? []).includes(x.arquivo)).map((x) => String(x.id)); } catch { /* sem fotos.json */ }
+  visual = { fotos: ids, capa: v.capa, cena: v.cena, layout: v.layout, estilo: v.estilo };
+} catch { /* post antigo, sem visual.json */ }
 const textos = post.slides.map((s) => [s.etiqueta, s.titulo, s.texto, s.numero, s.acao, ...(s.itens ?? []).map((i) => (typeof i === "string" ? i : `${i.titulo} ${i.texto ?? ""}`))].filter(Boolean).join(" ")).join("\n");
 const r = await chamar("/api/instagram/entrega", { method: "POST", body: JSON.stringify({
-  chave: post.chave, tema: post.tema, pilar: post.pilar, maturidade: post.maturidade, legenda: post.legenda, creditos: post.creditos ?? "", agendar_para: post.agendar_para ?? "", textos,
+  chave: post.chave, tema: post.tema, pilar: post.pilar, maturidade: post.maturidade, legenda: post.legenda, creditos: post.creditos ?? "", visual, agendar_para: post.agendar_para ?? "", textos,
   slides: arquivos.map((f) => fs.readFileSync(path.join(pasta, f)).toString("base64")),
 }) });
 console.log(`Na fila do Brain: ${r.id} (${r.status}), agendado para ${new Date(r.agendadoPara).toISOString()}.`);

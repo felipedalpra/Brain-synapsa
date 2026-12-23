@@ -50,6 +50,16 @@ export function proximoHorarioPadrao(agora: number): number {
   return hoje > agora ? hoje : hoje + 86_400_000;
 }
 
+/** O que o post tem de visual (fotos usadas, tipo de capa, cena, layout e estilo), para o gerador não repetir. Tudo opcional e limitado. */
+export type IgVisual = { fotos: string[]; capa: string; cena: string; layout: string; estilo: string };
+export function lerVisual(v: unknown): IgVisual | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>, t = (x: unknown, n: number) => String(x ?? "").trim().slice(0, n);
+  const fotos = Array.isArray(o.fotos) ? o.fotos.map((f) => t(f, 20)).filter(Boolean).slice(0, 12) : [];
+  const r = { fotos, capa: t(o.capa, 20), cena: t(o.cena, 40), layout: t(o.layout, 20), estilo: t(o.estilo, 20) };
+  return r.fotos.length || r.capa || r.cena ? r : null;
+}
+
 export function receberPost(brain: Brain, body: Record<string, unknown>, origem: string): { id: string; status: IgStatus; agendadoPara: number } {
   const s = (k: string, max: number) => String(body[k] ?? "").trim().slice(0, max);
   const legenda = s("legenda", 2200), tema = s("tema", 160), pilar = s("pilar", 100), textos = s("textos", 6000), creditos = s("creditos", 600), chave = s("chave", 120);
@@ -75,6 +85,8 @@ export function receberPost(brain: Brain, body: Record<string, unknown>, origem:
   brain.db.transaction(() => {
     run(brain.db, "insert into ig_posts (id, chave, status, tema, pilar, maturidade, legenda, textos, creditos, agendado_para, criado_em) values (?, ?, 'pendente', ?, ?, ?, ?, ?, ?, ?, ?)", id, chave || null, tema, pilar, maturidade, legenda, textos, creditos, agendado, agora);
     slides.forEach((b, i) => run(brain.db, "insert into ig_midia (id, post_id, ordem, b64) values (?, ?, ?, ?)", crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "").slice(0, 8), id, i, b));
+    const vis = lerVisual(body.visual);
+    if (vis) run(brain.db, "insert into ig_visual (post_id, fotos, capa, cena, layout, estilo) values (?, ?, ?, ?, ?, ?)", id, JSON.stringify(vis.fotos), vis.capa, vis.cena, vis.layout, vis.estilo);
   });
   brain.setPolicy("ig_origem", origem);
   brain.audit("sistema", "ig_recebeu", tema, { slides: slides.length, maturidade });
@@ -260,10 +272,14 @@ export function igDesempenho(brain: Brain): IgDesempenho {
   return { formatos: { carrossel: resumir(car.map(ponto)), estatico: resumir(est.map(ponto)) }, tipos: [...por].map(([tipo, v]) => ({ tipo, ...resumir(v) })).sort((a, b) => b.taxaAcao - a.taxaAcao) };
 }
 
-export function igContexto(brain: Brain): { recentes: { tema: string; pilar: string; maturidade: string; status: IgStatus; dia: string; motivoRejeicao?: string }[]; pendentes: number; proximoLivre: number; desempenho: IgDesempenho } {
+export function igContexto(brain: Brain): { recentes: { tema: string; pilar: string; maturidade: string; status: IgStatus; dia: string; motivoRejeicao?: string }[]; visuais: (IgVisual & { dia: string })[]; pendentes: number; proximoLivre: number; desempenho: IgDesempenho } {
   const ls = rows<Linha>(brain.db, "select * from ig_posts order by criado_em desc limit 60");
   const fila = ls.filter((l) => l.status === "pendente" || l.status === "aprovado");
+  const vis = rows<{ post_id: string; fotos: string; capa: string; cena: string; layout: string; estilo: string }>(brain.db, "select * from ig_visual");
+  const porPost = new Map(vis.map((v) => [v.post_id, v]));
+  const visuais = ls.filter((l) => l.status !== "rejeitado" && porPost.has(l.id)).slice(0, 40).map((l) => { const v = porPost.get(l.id)!; let fotos: string[] = []; try { fotos = JSON.parse(v.fotos) as string[]; } catch { /* linha antiga */ } return { dia: new Date(l.agendado_para).toISOString().slice(0, 10), fotos, capa: v.capa, cena: v.cena, layout: v.layout, estilo: v.estilo }; });
   return {
+    visuais,
     recentes: ls.map((l) => ({ tema: l.tema, pilar: l.pilar, maturidade: l.maturidade, status: l.status, dia: new Date(l.agendado_para).toISOString().slice(0, 10), ...(l.status === "rejeitado" && l.erro ? { motivoRejeicao: l.erro } : {}) })),
     pendentes: fila.length, proximoLivre: Math.max(brain.clock(), ...fila.map((l) => l.agendado_para)),
     desempenho: igDesempenho(brain),

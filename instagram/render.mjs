@@ -16,6 +16,14 @@ function playwright() {
 }
 const pasta = path.resolve(process.argv[2] ?? ".");
 const post = JSON.parse(fs.readFileSync(path.join(pasta, "post.json"), "utf8"));
+// plano visual do dia (gerado por fotos.mjs a partir do histórico do Brain): decide se a capa leva foto e qual layout ela usa
+let plano = null;
+try { plano = JSON.parse(fs.readFileSync(path.join(pasta, "plano-visual.json"), "utf8")); } catch { /* sem plano: vale o post.json */ }
+const capaSlide = post.slides?.[0]?.tipo === "capa" ? post.slides[0] : null;
+if (plano && capaSlide && !post.capa_fixa) {
+  if (plano.capa === "tipografica" && capaSlide.foto) { delete capaSlide.foto; delete capaSlide.layout; capaSlide.fundo = plano.fundoTipografica; capaSlide.orbes = true; }
+  else if (capaSlide.foto && !capaSlide.layout && !post.capa_layout) post.capa_layout = plano.layout;
+}
 const uri = (arq) => {
   const p = arq.startsWith("prints/") || arq.startsWith("logo-") ? path.join(AQUI, "assets", arq) : path.join(pasta, arq);
   const ext = path.extname(p).slice(1).replace("jpg", "jpeg");
@@ -148,6 +156,11 @@ const ESTILO = ESTILOS[estiloNome];
 const CAPAS = ["cheia", "metade", "moldura"];
 const capaPadrao = ["cheia", "metade", "moldura"].includes(post.capa_layout) ? post.capa_layout : ESTILO.capa;
 console.log(`Estilo do dia: ${estiloNome}; capa: ${capaPadrao}`);
+{ // o que saiu de fato, para o entregar.mjs mandar ao Brain
+  const c = post.slides?.[0]; const comFoto = !!(c && c.tipo === "capa" && c.foto);
+  const usadas = [...new Set((post.slides ?? []).map((x) => x.foto).filter(Boolean))];
+  fs.writeFileSync(path.join(pasta, "visual.json"), JSON.stringify({ capa: comFoto ? "foto" : "tipografica", layout: comFoto ? (CAPAS.includes(c.layout) ? c.layout : capaPadrao) : "", estilo: estiloNome, cena: plano?.cena ?? "", arquivos: usadas }, null, 1));
+}
 
 const SELO = { plano: "Visão de futuro: ainda não disponível", piloto: "Em piloto", existe: "Já disponível na Synapsa" };
 function slide(s, i, n) {
