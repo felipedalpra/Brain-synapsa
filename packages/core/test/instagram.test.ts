@@ -44,6 +44,18 @@ describe("instagram", () => {
     expect(servirMidia(b, "../x.jpg").status).toBe(404);
     expect(igContexto(b).recentes[0]).toMatchObject({ tema: "Fases da carreira", status: "pendente" });
   });
+  it("guarda o visual do post (fotos, capa, cena) e devolve no contexto, sem os rejeitados", () => {
+    const b = mk();
+    const a = receberPost(b, post({ chave: "v1", visual: { fotos: ["111", "222"], capa: "foto", cena: "mesa-notebook", layout: "moldura", estilo: "oceano" } }), "https://brain.dev");
+    const c = receberPost(b, post({ chave: "v2", tema: "Outro", visual: { fotos: ["333"], capa: "tipografica", cena: "ao-ar-livre" } }), "https://brain.dev");
+    receberPost(b, post({ chave: "v3", tema: "Sem visual" }), "https://brain.dev");
+    const v = igContexto(b).visuais;
+    expect(v).toHaveLength(2);
+    expect(v.find((x) => x.cena === "mesa-notebook")).toMatchObject({ fotos: ["111", "222"], capa: "foto", layout: "moldura" });
+    decidirPost(b, c.id, "rejeitar", "capa repetida");
+    expect(igContexto(b).visuais.map((x) => x.cena)).toEqual(["mesa-notebook"]);
+    expect(a.status).toBe("pendente");
+  });
   it("conformidade barra promessa, desconto e formato errado", () => {
     const b = mk();
     expect(() => receberPost(b, post({ legenda: "Resultado garantido para seus pacientes" }), "https://b")).toThrow(/conformidade/);
